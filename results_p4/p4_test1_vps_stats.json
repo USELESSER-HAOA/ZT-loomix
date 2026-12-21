@@ -1,0 +1,20 @@
+{
+  "http_status": 200,
+  "body": {
+    "rx_bytes": 3123,
+    "tx_bytes": 6010,
+    "total_bytes": 9133,
+    "peak_1s_bps": 2861.0,
+    "avg_10s_bps": 0.0,
+    "requests": 6,
+    "data_relay_bytes": 0,
+    "rejected_413": 0,
+    "rejected_429": 0,
+    "rate_unit": "bytes_per_sec",
+    "limit_bps": 8192,
+    "burst_bytes": 10240,
+    "max_body_bytes": 2048,
+    "rooms": 1,
+    "uptime_s": 5985.86
+  }
+}

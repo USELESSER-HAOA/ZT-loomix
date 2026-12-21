@@ -1,0 +1,623 @@
+{
+  "ok": true,
+  "target_mbps": 55.0,
+  "base_loss": 0.1,
+  "duration_sec": 15.0,
+  "extra_owd_ms_each_way": 15.0,
+  "nominal_rtt_ms": 30.0,
+  "summary": {
+    "video_bitrate_mbps": 55.6797,
+    "client_goodput_mbps": 55.832,
+    "host_in_video_mbps": 56.404,
+    "complete_frames": 829,
+    "frame_index_span": 899,
+    "frame_completion_pct": 92.21,
+    "idr_frames_complete": 10,
+    "idr_frames_seen": 15,
+    "idr_completion_pct": 66.67,
+    "rtp_loss_pct": 0.87,
+    "pre_fec_loss_pct": 10.84,
+    "post_fec_loss_pct": 0.834,
+    "fec_recovered_packets": 8710,
+    "fec_level": 3,
+    "fec_k": 8,
+    "fec_m": 4,
+    "active_subflows": 24,
+    "max_single_tuple_mbps": 4.2601,
+    "trips": 0,
+    "proactive_hops": 1,
+    "failover_switches": 3,
+    "rtt_p50_ms": 30.061,
+    "rtt_p95_ms": 30.109,
+    "rtt_p99_ms": 30.127,
+    "consumer_rc": 0
+  },
+  "consumer": {
+    "mode": "full_session",
+    "ts": "2026-12-20T11:39:56.638233+00:00",
+    "target": {
+      "host": "127.0.0.1",
+      "http_port": 47389,
+      "https_port": 47384,
+      "rtsp_port": 47410,
+      "video_port": 47598,
+      "audio_port": 47600,
+      "control_port": 47599
+    },
+    "client_uniqueid": "889D653EFA2F9DBA",
+    "crypto_backend": "cryptography",
+    "mesh_discovery": null,
+    "serverinfo_pre_pair": {
+      "http_status": 200,
+      "elapsed_ms": 3.41,
+      "hostname": "MockSunshine-P6-55M",
+      "SunshineVersion": "2026.000.000000.mock",
+      "appversion": "7.1.431.-1",
+      "PairStatus": "0",
+      "state": "SUNSHINE_SERVER_FREE"
+    },
+    "pairing": {
+      "ok": true,
+      "pin_mode": "preset",
+      "hash_alg": "SHA-256",
+      "client_uniqueid": "889D653EFA2F9DBA",
+      "steps": [
+        {
+          "step": 1,
+          "name": "getservercert",
+          "http_status": 200,
+          "paired": "1",
+          "ok": true,
+          "elapsed_ms": 1.73,
+          "detail": {
+            "has_plaincert": true
+          }
+        },
+        {
+          "step": 2,
+          "name": "clientchallenge",
+          "http_status": 200,
+          "paired": "1",
+          "ok": true,
+          "elapsed_ms": 2.59,
+          "detail": {
+            "challengeresponse_bytes": 48
+          }
+        },
+        {
+          "step": 3,
+          "name": "serverchallengeresp",
+          "http_status": 200,
+          "paired": "1",
+          "ok": true,
+          "elapsed_ms": 10.62,
+          "detail": {
+            "pairingsecret_bytes": 272,
+            "server_hash_verified": true,
+            "server_sig_verified": true
+          }
+        },
+        {
+          "step": 4,
+          "name": "clientsecret",
+          "http_status": 200,
+          "paired": "1",
+          "ok": true,
+          "elapsed_ms": 35.69,
+          "detail": {
+            "client_pairing_secret_bytes": 272
+          }
+        },
+        {
+          "step": 5,
+          "name": "pairchallenge_mtls",
+          "http_status": 200,
+          "paired": "1",
+          "ok": true,
+          "elapsed_ms": 8.41,
+          "detail": {
+            "mtls": true
+          }
+        }
+      ],
+      "server_cert": {
+        "pem_len": 1139,
+        "backend": "cryptography",
+        "subject": "CN=MockSunshine-P6-55M",
+        "issuer": "CN=MockSunshine-P6-55M",
+        "serial_hex": "2F8561E236494A97FCFA21F2499C76357DCD78BF",
+        "not_before": "2026-12-20T11:39:54",
+        "not_after": "2027-12-20T11:39:54",
+        "key_bits": 2048,
+        "sig_len": 256,
+        "sha256_fingerprint": "09e1d451141b42e444881d6bfff15fa48d364aa27b4dabf44c3b6d081b5919a5"
+      },
+      "server_hash_verified": true,
+      "server_sig_verified": true
+    },
+    "serverinfo_mtls": {
+      "http_status": 200,
+      "elapsed_ms": 5.44,
+      "PairStatus": "1",
+      "state": "SUNSHINE_SERVER_FREE",
+      "SunshineVersion": "2026.000.000000.mock"
+    },
+    "applist": {
+      "http_status": 200,
+      "elapsed_ms": 5.34,
+      "apps": [
+        {
+          "IsHdrSupported": "0",
+          "AppTitle": "Desktop",
+          "ID": "881448767"
+        }
+      ]
+    },
+    "launch": {
+      "http_status": 200,
+      "elapsed_ms": 5.46,
+      "gamesession": "1",
+      "sessionUrl0": "rtsp://127.0.0.1:46010",
+      "meta": {
+        "appid": "881448767",
+        "mode": "1920x1080x60",
+        "rikey_hex": "92da468014bae24ab70e7af64877442a",
+        "rikeyid": 696067594
+      }
+    },
+    "rtsp": {
+      "ok": true,
+      "session_id": "DEADBEEFCAFE",
+      "server_ports": {
+        "video": 47398,
+        "audio": 47400,
+        "control": 47399
+      },
+      "packet_size": 1200,
+      "fec_enable": 0,
+      "steps": [
+        {
+          "method": "OPTIONS",
+          "status": 200,
+          "elapsed_ms": 0.88
+        },
+        {
+          "method": "DESCRIBE",
+          "status": 200,
+          "elapsed_ms": 0.28,
+          "sdp_bytes": 190
+        },
+        {
+          "method": "SETUP",
+          "stream": "video",
+          "target": "streamid=video/0/0",
+          "status": 200,
+          "server_port": 47398,
+          "elapsed_ms": 0.48
+        },
+        {
+          "method": "SETUP",
+          "stream": "audio",
+          "target": "streamid=audio/0/0",
+          "status": 200,
+          "server_port": 47400,
+          "elapsed_ms": 0.34
+        },
+        {
+          "method": "SETUP",
+          "stream": "control",
+          "target": "streamid=control/13/0",
+          "status": 200,
+          "server_port": 47399,
+          "elapsed_ms": 0.26
+        },
+        {
+          "method": "ANNOUNCE",
+          "status": 200,
+          "elapsed_ms": 0.51,
+          "packet_size": 1200,
+          "fec_enable": 0
+        },
+        {
+          "method": "PLAY",
+          "status": 200,
+          "elapsed_ms": 0.7
+        }
+      ]
+    },
+    "keepalive": {
+      "udp_pings_sent": 60,
+      "enet_keepalives_sent": 60,
+      "ping_targets": {
+        "video": 47398,
+        "audio": 47400,
+        "control": 47399
+      }
+    },
+    "video_metrics": {
+      "duration_s": 15.001,
+      "active_stream_s": 14.967,
+      "expected_fps": 60.0,
+      "expected_frames_wall": 900,
+      "frame_index_min": 0,
+      "frame_index_max": 898,
+      "frame_index_span": 899,
+      "total_frames_seen": 899,
+      "complete_frames": 829,
+      "incomplete_frames": 70,
+      "frame_completion_pct": 92.21,
+      "frame_completion_pct_vs_wall": 92.11,
+      "effective_fps": 55.26,
+      "idr_frames_seen": 15,
+      "idr_frames_complete": 10,
+      "idr_completion_pct": 66.67,
+      "p_frames_seen": 884,
+      "p_frames_complete": 819,
+      "rtp_packets_received": 85675,
+      "rtp_unique_packets": 85675,
+      "rtp_expected_span": 86425,
+      "rtp_packets_lost": 750,
+      "rtp_loss_pct": 0.87,
+      "duplicate_rtp_packets": 0,
+      "out_of_order_packets": 7376,
+      "stream_pkt_idx_gaps": 8126,
+      "non_rtp_packets": 30,
+      "rtp_bytes_received": 104408722,
+      "rtp_payload_bytes": 102009822,
+      "video_bitrate_mbps": 55.6797,
+      "active_video_bitrate_mbps": 55.8087,
+      "payload_bitrate_mbps": 54.4004,
+      "frame_interval_p50_ms": 16.486,
+      "frame_interval_p95_ms": 29.396,
+      "frame_interval_p99_ms": 45.189,
+      "frame_interval_max_ms": 401.917
+    },
+    "audio_packets_received": 830,
+    "control_packets_received": 57,
+    "cancel": {
+      "http_status": 200,
+      "elapsed_ms": 6.76,
+      "cancel": "1",
+      "ok": true
+    },
+    "ok": true
+  },
+  "host_bridge": {
+    "role": "host",
+    "mode": "hysteria",
+    "active_subflows": 24,
+    "standby_subflows": 3,
+    "discovered_udp_ports": {
+      "video": 46998,
+      "audio": 47000,
+      "control": 46999
+    },
+    "in_video_packets": 87129,
+    "in_video_bytes": 106148105,
+    "in_video_mbps": 56.404,
+    "tx_parity_packets": 45864,
+    "fec_level": 3,
+    "fec_k": 8,
+    "fec_m": 4,
+    "max_single_tuple_mbps": 4.2601,
+    "trips": 0,
+    "failover_switches": 3,
+    "proactive_hops": 1,
+    "input_fast_forwarded": 120,
+    "startup_peak_wire_budget_mbps": 74.25,
+    "startup_peak_offered_mbps": 37.585,
+    "bw_c_est_mbps": 93.012,
+    "bw_wire_budget_mbps": 81.85,
+    "bw_phase": 2,
+    "bw_max_allowed_fec_level": 4,
+    "rtt_samples": 7788,
+    "rtt_p50_ms": 30.061,
+    "rtt_p95_ms": 30.109,
+    "rtt_p99_ms": 30.127,
+    "pre_fec_loss_rate": 0.108422,
+    "post_fec_loss_rate": 0.008368,
+    "fec_recovered_packets": 8693,
+    "qos": {
+      "enabled": true,
+      "block_threshold_mbps": 5.0,
+      "blocked_drop_rate": 0.8,
+      "base_loss_rate": 0.1,
+      "extra_owd_ms": 15.0,
+      "total_trips": 0,
+      "total_tx_packets": 141422,
+      "total_passed_packets": 127194,
+      "total_dropped_blocked": 0,
+      "total_dropped_base": 14228,
+      "total_dropped_forced": 0,
+      "tuples": [
+        {
+          "five_tuple": "127.0.0.1:42741->127.0.0.1:46300",
+          "tx_packets": 5281,
+          "tx_bytes": 6230752,
+          "passed_packets": 4762,
+          "dropped_blocked": 0,
+          "dropped_base": 519,
+          "dropped_forced": 0,
+          "max_mbps": 4.2509,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:49184->127.0.0.1:46300",
+          "tx_packets": 5923,
+          "tx_bytes": 6981688,
+          "passed_packets": 5328,
+          "dropped_blocked": 0,
+          "dropped_base": 595,
+          "dropped_forced": 0,
+          "max_mbps": 4.252,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:54212->127.0.0.1:46300",
+          "tx_packets": 5921,
+          "tx_bytes": 6984223,
+          "passed_packets": 5351,
+          "dropped_blocked": 0,
+          "dropped_base": 570,
+          "dropped_forced": 0,
+          "max_mbps": 4.2549,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:33175->127.0.0.1:46300",
+          "tx_packets": 5922,
+          "tx_bytes": 6980277,
+          "passed_packets": 5300,
+          "dropped_blocked": 0,
+          "dropped_base": 622,
+          "dropped_forced": 0,
+          "max_mbps": 4.2509,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:40315->127.0.0.1:46300",
+          "tx_packets": 5916,
+          "tx_bytes": 6978477,
+          "passed_packets": 5318,
+          "dropped_blocked": 0,
+          "dropped_base": 598,
+          "dropped_forced": 0,
+          "max_mbps": 4.2514,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:59498->127.0.0.1:46300",
+          "tx_packets": 5917,
+          "tx_bytes": 6980890,
+          "passed_packets": 5299,
+          "dropped_blocked": 0,
+          "dropped_base": 618,
+          "dropped_forced": 0,
+          "max_mbps": 4.2544,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:41711->127.0.0.1:46300",
+          "tx_packets": 5919,
+          "tx_bytes": 6979508,
+          "passed_packets": 5322,
+          "dropped_blocked": 0,
+          "dropped_base": 597,
+          "dropped_forced": 0,
+          "max_mbps": 4.2504,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:58132->127.0.0.1:46300",
+          "tx_packets": 5922,
+          "tx_bytes": 6979753,
+          "passed_packets": 5324,
+          "dropped_blocked": 0,
+          "dropped_base": 598,
+          "dropped_forced": 0,
+          "max_mbps": 4.2538,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:34829->127.0.0.1:46300",
+          "tx_packets": 5919,
+          "tx_bytes": 6978523,
+          "passed_packets": 5311,
+          "dropped_blocked": 0,
+          "dropped_base": 608,
+          "dropped_forced": 0,
+          "max_mbps": 4.2549,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:39416->127.0.0.1:46300",
+          "tx_packets": 4602,
+          "tx_bytes": 5423445,
+          "passed_packets": 4146,
+          "dropped_blocked": 0,
+          "dropped_base": 456,
+          "dropped_forced": 0,
+          "max_mbps": 4.2545,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:52008->127.0.0.1:46300",
+          "tx_packets": 5908,
+          "tx_bytes": 6976804,
+          "passed_packets": 5299,
+          "dropped_blocked": 0,
+          "dropped_base": 609,
+          "dropped_forced": 0,
+          "max_mbps": 4.25,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:45258->127.0.0.1:46300",
+          "tx_packets": 5906,
+          "tx_bytes": 6977876,
+          "passed_packets": 5316,
+          "dropped_blocked": 0,
+          "dropped_base": 590,
+          "dropped_forced": 0,
+          "max_mbps": 4.2588,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:45307->127.0.0.1:46300",
+          "tx_packets": 5910,
+          "tx_bytes": 6982879,
+          "passed_packets": 5334,
+          "dropped_blocked": 0,
+          "dropped_base": 576,
+          "dropped_forced": 0,
+          "max_mbps": 4.2512,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:45424->127.0.0.1:46300",
+          "tx_packets": 5917,
+          "tx_bytes": 6977779,
+          "passed_packets": 5314,
+          "dropped_blocked": 0,
+          "dropped_base": 603,
+          "dropped_forced": 0,
+          "max_mbps": 4.2586,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:53763->127.0.0.1:46300",
+          "tx_packets": 26,
+          "tx_bytes": 832,
+          "passed_packets": 20,
+          "dropped_blocked": 0,
+          "dropped_base": 6,
+          "dropped_forced": 0,
+          "max_mbps": 0.0049,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:46325->127.0.0.1:46300",
+          "tx_packets": 5918,
+          "tx_bytes": 6977350,
+          "passed_packets": 5299,
+          "dropped_blocked": 0,
+          "dropped_base": 619,
+          "dropped_forced": 0,
+          "max_mbps": 4.2594,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:36684->127.0.0.1:46300",
+          "tx_packets": 5912,
+          "tx_bytes": 6982920,
+          "passed_packets": 5339,
+          "dropped_blocked": 0,
+          "dropped_base": 573,
+          "dropped_forced": 0,
+          "max_mbps": 4.259,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        },
+        {
+          "five_tuple": "127.0.0.1:55828->127.0.0.1:46300",
+          "tx_packets": 5915,
+          "tx_bytes": 6983463,
+          "passed_packets": 5326,
+          "dropped_blocked": 0,
+          "dropped_base": 589,
+          "dropped_forced": 0,
+          "max_mbps": 4.2588,
+          "trip_count": 0,
+          "blocked_seconds": 0.0
+        }
+      ]
+    }
+  },
+  "client_bridge": {
+    "role": "client",
+    "mode": "hysteria",
+    "host_ip": "127.0.0.1",
+    "local_ports": {
+      "http": 47389,
+      "https": 47384,
+      "rtsp": 47410,
+      "video": 47398,
+      "audio": 47400,
+      "control": 47399
+    },
+    "delivered_video_packets": 86321,
+    "delivered_video_bytes": 105161937,
+    "delivered_audio_packets": 833,
+    "delivered_ctrl_packets": 57,
+    "goodput_mbps": 55.832,
+    "rx_src_raw": 77611,
+    "rx_par_raw": 40799,
+    "expected_src_packets": 87047,
+    "fec_recovered_packets": 8710,
+    "pre_fec_loss_rate": 0.108401,
+    "post_fec_loss_rate": 0.00834,
+    "last_owd_ms": 15.083
+  },
+  "mock_sunshine": {
+    "bind_ip": "127.0.0.1",
+    "http_port": 46989,
+    "https_port": 46984,
+    "rtsp_port": 46010,
+    "video_port": 46998,
+    "audio_port": 47000,
+    "control_port": 46999,
+    "bitrate_target_mbps": 55.0,
+    "bitrate_history": [
+      {
+        "t_sec": 0.0,
+        "bitrate_mbps": 55.0
+      }
+    ],
+    "video_tx_mbps": 56.339,
+    "video_packets_sent": 87099,
+    "video_bytes_sent": 106147985,
+    "video_frames_sent": 904,
+    "idr_frames_sent": 16,
+    "audio_packets_sent": 903,
+    "video_pings_rx": 30,
+    "audio_pings_rx": 30,
+    "control_pkts_rx": 60,
+    "http_requests": 6,
+    "https_requests": 5,
+    "pairing_events": [
+      "step1_getservercert:889D653EFA2F9DBA",
+      "step2_clientchallenge:889D653EFA2F9DBA",
+      "step3_serverchallengeresp:889D653EFA2F9DBA",
+      "step4_clientsecret_ok:889D653EFA2F9DBA",
+      "step5_pairchallenge_ok:889D653EFA2F9DBA"
+    ],
+    "rtsp_commands": [
+      "OPTIONS rtsp://127.0.0.1:47410",
+      "DESCRIBE rtsp://127.0.0.1:47410",
+      "SETUP streamid=video/0/0",
+      "SETUP streamid=audio/0/0",
+      "SETUP streamid=control/13/0",
+      "ANNOUNCE rtsp://127.0.0.1:47410",
+      "PLAY rtsp://127.0.0.1:47410"
+    ],
+    "paired_clients": 1,
+    "current_game": 0,
+    "stream_duration_sec": 15.073
+  }
+}

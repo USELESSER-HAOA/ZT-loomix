@@ -1,0 +1,76 @@
+{
+  "target": "linux-x86_64",
+  "remote_host": "<NODE_USER>@10.0.0.219",
+  "artifact_path": "<USER_HOME>/Downloads\\HysteriaNet\\dist\\linux-x86_64\\zerotier-one",
+  "remote_bin_path": "/tmp/zt-hysteria-build/zerotier-one",
+  "size_bytes": 3369456,
+  "local_size_bytes": 3369456,
+  "mode_octal": "0o775",
+  "sha256": "315cf01ca2ef76924ea49d83fc9ade1031421048941a50b274c4e0b7b55324ec",
+  "local_sha256": "315cf01ca2ef76924ea49d83fc9ade1031421048941a50b274c4e0b7b55324ec",
+  "sha256_match": true,
+  "file": "/tmp/zt-hysteria-build/zerotier-one: ELF 64-bit LSB pie executable, x86-64, version 1 (GNU/Linux), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=5b59e74104c08d85bdb5f9458fdf5ff6c87306f5, for GNU/Linux 3.2.0, not stripped",
+  "ldd": {
+    "raw": "linux-vdso.so.1 (0x00007fffdade8000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x000075a013600000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000075a013d8b000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000075a0139d2000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000075a013200000)\n\t/lib64/ld-linux-x86-64.so.2 (0x000075a013e81000)",
+    "libs": [
+      "linux-vdso.so.1 (0x00007fffdade8000)",
+      "libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x000075a013600000)",
+      "libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000075a013d8b000)",
+      "libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000075a0139d2000)",
+      "libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000075a013200000)",
+      "/lib64/ld-linux-x86-64.so.2 (0x000075a013e81000)"
+    ],
+    "unexpected_libs": [],
+    "clean_stdlib_only": true
+  },
+  "version_output": "1.16.2+hysterianet",
+  "version_rc": 0,
+  "compat_rc": 0,
+  "compat_test": {
+    "bw_budget_invariant_ok": true,
+    "bw_phase": "STARTUP",
+    "cap_negotiation_ok": true,
+    "ok": true,
+    "rs_cauchy_3_erasure_ok": true,
+    "ssse3": true,
+    "wire_pack_unpack_ok": true
+  },
+  "build": {
+    "build_elapsed_sec": 49.37,
+    "gcc_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "gxx_version": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "uname": "Linux 6.8.0-147-generic x86_64",
+    "nproc": "8",
+    "tar_info": {
+      "tar_path": "<USER_HOME>/AppData\\Local\\Temp\\zt_p7_tar_rzg0wcg_\\zerotier_hysteria.tar.gz",
+      "file_count": 3225,
+      "size_bytes": 5216404,
+      "sha256": "7aec914e48a6e6f943e9d16583d3f3e4a89a49f4c0a2ef5319665f96375b9f62"
+    },
+    "warnings": {
+      "total_warnings": 10,
+      "hysterianet_warnings": 0,
+      "hysterianet_warning_lines": [],
+      "sample_warnings": [
+        "ext/ed25519-amd64-asm/sc25519.h:18:34: warning: ‘crypto_sign_ed25519_amd64_64_sc25519_window4’ accessing 85 bytes in a region of size 64 [-Wstringop-overflow=]",
+        "ext/ed25519-amd64-asm/sc25519_window4.c:3:34: warning: argument 1 of type ‘signed char[64]’ with mismatched bound [-Warray-parameter=]",
+        "osdep/LinuxEthernetTap.cpp:219:21: warning: ignoring return value of ‘int pipe(int*)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "osdep/LinuxEthernetTap.cpp:361:22: warning: ignoring return value of ‘ssize_t write(int, const void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "osdep/LinuxEthernetTap.cpp:512:30: warning: ignoring return value of ‘ssize_t write(int, const void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "osdep/Phy.hpp:938:31: warning: ignoring return value of ‘ssize_t read(int, void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "one.cpp:1362:22: warning: ignoring return value of ‘ssize_t write(int, const void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "one.cpp:1748:15: warning: ignoring return value of ‘int lchown(const char*, __uid_t, __gid_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "service/../node/../osdep/Phy.hpp:260:31: warning: ignoring return value of ‘ssize_t write(int, const void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]",
+        "service/../node/../osdep/Phy.hpp:938:31: warning: ignoring return value of ‘ssize_t read(int, void*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]"
+      ]
+    }
+  },
+  "checks": {
+    "elf_x86_64_ok": true,
+    "ldd_clean_ok": true,
+    "version_ok": true,
+    "compat_ok": true,
+    "sha256_match": true
+  },
+  "timestamp_utc": "2026-12-20T12:40:35Z"
+}

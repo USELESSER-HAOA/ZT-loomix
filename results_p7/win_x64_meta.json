@@ -1,0 +1,23 @@
+{
+  "artifact": "c:\\Users\\haoa\\Downloads\\HysteriaNet\\dist\\windows-x86_64\\zerotier-one_x64.exe",
+  "size_bytes": 2781184,
+  "sha256": "a8caff13f1bfef10e11c4a450c07317c2498dca02b02c1c9c99bba9b209af20b",
+  "pe_signature": "PE\u0000\u0000",
+  "pe_machine_hex": "0x8664",
+  "pe_is_x86_64": true,
+  "pe_optional_magic_hex": "0x020b",
+  "pe_sections": 7,
+  "version_rc": 0,
+  "version_stdout": "1.16.2+hysterianet",
+  "version_stderr": "",
+  "compat_rc": 0,
+  "compat_test": {
+    "bw_budget_invariant_ok": true,
+    "bw_phase": "STARTUP",
+    "cap_negotiation_ok": true,
+    "ok": true,
+    "rs_cauchy_3_erasure_ok": true,
+    "ssse3": true,
+    "wire_pack_unpack_ok": true
+  }
+}

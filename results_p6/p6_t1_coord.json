@@ -1,0 +1,58 @@
+{
+  "room": "p6-nat4-1797766381",
+  "token": "0820390f",
+  "pool_size": 256,
+  "target_pps": 2000,
+  "window_per_cluster": 400,
+  "max_targets": 1024,
+  "duration_sec": 15.0,
+  "server_start_ms": 1797766389425,
+  "win_offset_ms": -886.83,
+  "node_offset_ms": 8.2,
+  "win_vps_rtt_ms": 165.19,
+  "node_vps_rtt_ms": 52.4,
+  "vps_reg_win_http": 200,
+  "vps_reg_node_http": 200,
+  "vps_punch_win_http": 200,
+  "vps_punch_node_http": 200,
+  "win_peer_ip": "<REMOTE_PUBLIC_IP>",
+  "node_peer_ip": "<CLIENT_PUBLIC_IP>",
+  "win_targets_count": 1024,
+  "node_targets_count": 1024,
+  "win_pre_stun": [
+    "106.12.251.31:3478",
+    "111.206.174.3:3478",
+    "144.76.136.87:3478",
+    "74.125.250.129:19302"
+  ],
+  "node_pre_stun": [
+    "106.13.248.6:3478",
+    "111.206.174.3:3478",
+    "74.125.250.129:19302",
+    "144.76.136.87:3478"
+  ],
+  "win_anchored_ports": [
+    4297,
+    4299,
+    43791,
+    43794,
+    43790,
+    4296,
+    43792,
+    4300
+  ],
+  "node_anchored_ports": [
+    17714,
+    17713,
+    17715,
+    17716,
+    17718,
+    17720,
+    17717,
+    17723
+  ],
+  "punched_either": false,
+  "vps_data_relay_bytes": 0,
+  "vps_peak_1s_bps": 7802.0,
+  "vps_under_10kbs": true
+}

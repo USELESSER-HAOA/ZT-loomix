@@ -1,0 +1,37 @@
+# Local secrets and environment configs (NEVER commit)
+configs/build.env
+deploy/deploy.env
+*.env
+!*.env.example
+*.secret
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+planet
+*.moon
+local.conf
+
+# Upstream clone & compiled artifacts (binaries go to GitHub Releases)
+third_party/
+dist/
+native/build/
+*.exe
+*.so
+*.dll
+*.o
+*.a
+*.lib
+*.exp
+*.pdb
+*.orig*
+
+# Python / OS / IDE
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

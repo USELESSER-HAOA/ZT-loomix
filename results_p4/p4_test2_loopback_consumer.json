@@ -1,0 +1,250 @@
+{
+  "mode": "full_session",
+  "ts": "2026-12-20T09:51:43.769006+00:00",
+  "target": {
+    "host": "127.0.0.1",
+    "http_port": 57989,
+    "https_port": 57984,
+    "rtsp_port": 58010,
+    "video_port": 58998,
+    "audio_port": 59000,
+    "control_port": 58999
+  },
+  "client_uniqueid": "C3E13734514DAA48",
+  "crypto_backend": "cryptography",
+  "mesh_discovery": null,
+  "serverinfo_pre_pair": {
+    "http_status": 200,
+    "elapsed_ms": 3.7,
+    "hostname": "MockSunshine-P4-Loopback",
+    "SunshineVersion": "2026.000.000000.mock",
+    "appversion": "7.1.431.-1",
+    "PairStatus": "0",
+    "state": "SUNSHINE_SERVER_FREE"
+  },
+  "pairing": {
+    "ok": true,
+    "pin_mode": "preset",
+    "hash_alg": "SHA-256",
+    "client_uniqueid": "C3E13734514DAA48",
+    "steps": [
+      {
+        "step": 1,
+        "name": "getservercert",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 2.02,
+        "detail": {
+          "has_plaincert": true
+        }
+      },
+      {
+        "step": 2,
+        "name": "clientchallenge",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 2.71,
+        "detail": {
+          "challengeresponse_bytes": 48
+        }
+      },
+      {
+        "step": 3,
+        "name": "serverchallengeresp",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 10.56,
+        "detail": {
+          "pairingsecret_bytes": 272,
+          "server_hash_verified": true,
+          "server_sig_verified": true
+        }
+      },
+      {
+        "step": 4,
+        "name": "clientsecret",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 35.36,
+        "detail": {
+          "client_pairing_secret_bytes": 272
+        }
+      },
+      {
+        "step": 5,
+        "name": "pairchallenge_mtls",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 8.48,
+        "detail": {
+          "mtls": true
+        }
+      }
+    ],
+    "server_cert": {
+      "pem_len": 1155,
+      "backend": "cryptography",
+      "subject": "CN=MockSunshine-P4-Loopback",
+      "issuer": "CN=MockSunshine-P4-Loopback",
+      "serial_hex": "38648EC29791F45698F7B62DBE64E579FE295433",
+      "not_before": "2026-12-20T09:51:42",
+      "not_after": "2027-12-20T09:51:42",
+      "key_bits": 2048,
+      "sig_len": 256,
+      "sha256_fingerprint": "e431977559c5119b29acfc1136030a2af1037a4a4ffe7db42bda03686377f0f9"
+    },
+    "server_hash_verified": true,
+    "server_sig_verified": true
+  },
+  "serverinfo_mtls": {
+    "http_status": 200,
+    "elapsed_ms": 5.49,
+    "PairStatus": "1",
+    "state": "SUNSHINE_SERVER_FREE",
+    "SunshineVersion": "2026.000.000000.mock"
+  },
+  "applist": {
+    "http_status": 200,
+    "elapsed_ms": 5.54,
+    "apps": [
+      {
+        "IsHdrSupported": "0",
+        "AppTitle": "Desktop",
+        "ID": "881448767"
+      }
+    ]
+  },
+  "launch": {
+    "http_status": 200,
+    "elapsed_ms": 5.52,
+    "gamesession": "1",
+    "sessionUrl0": "rtsp://127.0.0.1:49010",
+    "meta": {
+      "appid": "881448767",
+      "mode": "1920x1080x60",
+      "rikey_hex": "cdf4f28eb5885183a6b63ab4b3ac178a",
+      "rikeyid": 1172672572
+    }
+  },
+  "rtsp": {
+    "ok": true,
+    "session_id": "DEADBEEFCAFE",
+    "server_ports": {
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    },
+    "packet_size": 1200,
+    "fec_enable": 0,
+    "steps": [
+      {
+        "method": "OPTIONS",
+        "status": 200,
+        "elapsed_ms": 1.35
+      },
+      {
+        "method": "DESCRIBE",
+        "status": 200,
+        "elapsed_ms": 0.37,
+        "sdp_bytes": 190
+      },
+      {
+        "method": "SETUP",
+        "stream": "video",
+        "target": "streamid=video/0/0",
+        "status": 200,
+        "server_port": 57998,
+        "elapsed_ms": 0.63
+      },
+      {
+        "method": "SETUP",
+        "stream": "audio",
+        "target": "streamid=audio/0/0",
+        "status": 200,
+        "server_port": 58000,
+        "elapsed_ms": 0.39
+      },
+      {
+        "method": "SETUP",
+        "stream": "control",
+        "target": "streamid=control/13/0",
+        "status": 200,
+        "server_port": 57999,
+        "elapsed_ms": 0.39
+      },
+      {
+        "method": "ANNOUNCE",
+        "status": 200,
+        "elapsed_ms": 0.49,
+        "packet_size": 1200,
+        "fec_enable": 0
+      },
+      {
+        "method": "PLAY",
+        "status": 200,
+        "elapsed_ms": 0.7
+      }
+    ]
+  },
+  "keepalive": {
+    "udp_pings_sent": 100,
+    "enet_keepalives_sent": 100,
+    "ping_targets": {
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    }
+  },
+  "video_metrics": {
+    "duration_s": 25.001,
+    "active_stream_s": 24.966,
+    "expected_fps": 60.0,
+    "expected_frames_wall": 1500,
+    "frame_index_min": 0,
+    "frame_index_max": 1496,
+    "frame_index_span": 1497,
+    "total_frames_seen": 1471,
+    "complete_frames": 1389,
+    "incomplete_frames": 82,
+    "frame_completion_pct": 92.79,
+    "frame_completion_pct_vs_wall": 92.6,
+    "effective_fps": 55.56,
+    "idr_frames_seen": 25,
+    "idr_frames_complete": 22,
+    "idr_completion_pct": 88.0,
+    "p_frames_seen": 1446,
+    "p_frames_complete": 1367,
+    "rtp_packets_received": 60366,
+    "rtp_unique_packets": 60366,
+    "rtp_expected_span": 65292,
+    "rtp_packets_lost": 4926,
+    "rtp_loss_pct": 7.54,
+    "duplicate_rtp_packets": 0,
+    "out_of_order_packets": 866,
+    "stream_pkt_idx_gaps": 5792,
+    "non_rtp_packets": 49,
+    "rtp_bytes_received": 73265791,
+    "rtp_payload_bytes": 71575543,
+    "video_bitrate_mbps": 23.4439,
+    "active_video_bitrate_mbps": 23.4767,
+    "payload_bitrate_mbps": 22.903,
+    "frame_interval_p50_ms": 15.975,
+    "frame_interval_p95_ms": 33.739,
+    "frame_interval_p99_ms": 63.636,
+    "frame_interval_max_ms": 101.102
+  },
+  "audio_packets_received": 2827,
+  "control_packets_received": 179,
+  "cancel": {
+    "http_status": 200,
+    "elapsed_ms": 7.81,
+    "cancel": "1",
+    "ok": true
+  },
+  "ok": true
+}

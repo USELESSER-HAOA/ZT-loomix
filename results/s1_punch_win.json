@@ -1,0 +1,184 @@
+{
+  "role": "punch-only",
+  "ok": false,
+  "mode": "nat4_two_phase",
+  "phase1_ok": false,
+  "phase1_ms": 15013.84,
+  "phase2_ok": false,
+  "phase2_ms": 0.0,
+  "phase2_vps_bytes": 0,
+  "channels_established": 0,
+  "primary_rtt_ms": 0.0,
+  "channels": [],
+  "nat_profile": {
+    "nat_type": "NAT4_L",
+    "pub_ip": "<CLIENT_PUBLIC_IP>",
+    "stride": 1,
+    "stride_iqr": 0,
+    "mapped_ports": [
+      5885,
+      5886,
+      24193,
+      57754,
+      57755,
+      24195,
+      24196
+    ],
+    "clusters": [
+      [
+        5885,
+        5886
+      ],
+      [
+        24193,
+        24195,
+        24196
+      ],
+      [
+        57754,
+        57755
+      ]
+    ],
+    "stun_results": [
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 60815,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 5885,
+        "ok": true
+      },
+      {
+        "server": "stun.miwifi.com:3478",
+        "local_port": 60815,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 5886,
+        "ok": true
+      },
+      {
+        "server": "stun.syncthing.net:3478",
+        "local_port": 60815,
+        "ok": false
+      },
+      {
+        "server": "stun.hot-chilli.net:3478",
+        "local_port": 60815,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 24193,
+        "ok": true
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 60816,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 57754,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 60817,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 57755,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 60818,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 24195,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 60819,
+        "pub_ip": "<CLIENT_PUBLIC_IP>",
+        "pub_port": 24196,
+        "ok": true,
+        "phase": "stride"
+      }
+    ]
+  },
+  "peer_info": {
+    "peer_id": "node",
+    "client_ip": "<REMOTE_PUBLIC_IP>",
+    "nat_type": "NAT4_L",
+    "pub_ip": "<REMOTE_PUBLIC_IP>",
+    "mapped_ports": [
+      18990,
+      18991,
+      18992,
+      18993
+    ],
+    "stride": 1,
+    "candidates": [
+      "18993",
+      "18994",
+      "18995",
+      "18996",
+      "18997",
+      "18998",
+      "18999",
+      "19000",
+      "19001",
+      "19002",
+      "19003",
+      "19004",
+      "19005",
+      "19006",
+      "19007",
+      "19008"
+    ],
+    "ts_ms": 1797755401197,
+    "registered_ms": 1797755401243,
+    "rtt_ms": 53.37,
+    "predicted_plan": {
+      "base_port": 18993,
+      "stride": 1,
+      "window": 96,
+      "start_port": 18994,
+      "end_port": 19089
+    }
+  },
+  "vps_stats_before": {
+    "rx_bytes": 0,
+    "tx_bytes": 0,
+    "total_bytes": 0,
+    "peak_1s_bps": 0.0,
+    "avg_10s_bps": 0.0,
+    "requests": 0,
+    "data_relay_bytes": 0,
+    "rejected_413": 0,
+    "rejected_429": 0,
+    "rate_unit": "bytes_per_sec",
+    "limit_bps": 8192,
+    "burst_bytes": 10240,
+    "max_body_bytes": 2048,
+    "rooms": 0,
+    "uptime_s": 1090.9
+  },
+  "vps_stats_after": {
+    "rx_bytes": 3502,
+    "tx_bytes": 7009,
+    "total_bytes": 10511,
+    "peak_1s_bps": 8095.0,
+    "avg_10s_bps": 0.0,
+    "requests": 13,
+    "data_relay_bytes": 0,
+    "rejected_413": 0,
+    "rejected_429": 0,
+    "rate_unit": "bytes_per_sec",
+    "limit_bps": 8192,
+    "burst_bytes": 10240,
+    "max_body_bytes": 2048,
+    "rooms": 1,
+    "uptime_s": 1107.49
+  },
+  "diagnostics": [
+    "sig_sync: offset=-767.9ms rtt=83.9ms",
+    "stun: nat=NAT4_L ip=<CLIENT_PUBLIC_IP> stride=1 iqr=0 ports=[5885, 5886, 24193, 57754, 57755, 24195, 24196]",
+    "register: ok=True client_ip=<CLIENT_PUBLIC_IP>",
+    "phase1_failed: peer=<REMOTE_PUBLIC_IP> peer_clusters=1 targets=124 sent=2492 pps=166.0"
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "ok": true,
+  "self": {
+    "node_id": "aria-b56ecb5a",
+    "zt_ip": "10.0.0.219",
+    "bcast_ip": "10.0.0.255",
+    "iface": "ztv5ask6kc",
+    "detect_source": "linux-ioctl",
+    "mesh_port": 35999,
+    "api_port": 35998,
+    "roles": [
+      "moonlight-client"
+    ],
+    "services": {},
+    "bridge_ports": {},
+    "nat_hints": {},
+    "metrics": {
+      "rtt_ms": 27.394,
+      "loss_rate": 0.0,
+      "peer_count": 2,
+      "uptime_s": 5.37
+    },
+    "room": "zt-mesh-p3-testa",
+    "sig_url": "http://<VPS_PUBLIC_IP>/hysteria-sig",
+    "ttl_sec": 12.0,
+    "is_self": true
+  },
+  "peers": [
+    {
+      "node_id": "haoa-727230f8",
+      "zt_ip": "10.0.0.100",
+      "mesh_port": 35999,
+      "api_port": 35998,
+      "roles": [
+        "sunshine-host"
+      ],
+      "services": {
+        "sunshine": {
+          "hostname": "haoa",
+          "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+          "version": "Sunshine v2026.608.173618.杂鱼",
+          "https_port": 47984,
+          "external_port": 47989,
+          "http_port": 47989,
+          "rtsp_port": 48010,
+          "state": "SUNSHINE_SERVER_FREE",
+          "pair_status": 0,
+          "current_game": 0,
+          "status_code": 200
+        }
+      },
+      "bridge_ports": {
+        "https_port": 37984,
+        "http_port": 37989,
+        "rtsp_port": 38010,
+        "ctrl_port": 36000,
+        "sunshine_https_port": 47984,
+        "sunshine_http_port": 47989,
+        "sunshine_rtsp_port": 48010,
+        "mode": "hysteria",
+        "active_subflows": 8,
+        "warm_standby": 2
+      },
+      "nat_hints": {},
+      "metrics": {
+        "rtt_ms": 53.988,
+        "loss_rate": 0.0,
+        "peer_count": 2,
+        "uptime_s": 6.16
+      },
+      "ts_ms": 1797757710820,
+      "seq": 16,
+      "udp_addr": "10.0.0.100:35999",
+      "discovered_via": [
+        "beacon",
+        "pex"
+      ],
+      "via_node_id": null,
+      "last_seen_age_sec": 0.158,
+      "is_self": false
+    },
+    {
+      "node_id": "node3-child-observer",
+      "zt_ip": "10.0.0.219",
+      "mesh_port": 36999,
+      "api_port": 36998,
+      "roles": [
+        "child-observer"
+      ],
+      "services": {},
+      "bridge_ports": {},
+      "nat_hints": {},
+      "metrics": {
+        "rtt_ms": 0.8,
+        "loss_rate": 0.0,
+        "peer_count": 2,
+        "uptime_s": 5.15
+      },
+      "ts_ms": 1797757710281,
+      "seq": 16,
+      "udp_addr": "10.0.0.219:36999",
+      "discovered_via": [
+        "beacon",
+        "pex"
+      ],
+      "via_node_id": null,
+      "last_seen_age_sec": 0.215,
+      "is_self": false
+    }
+  ],
+  "sunshine_hosts": [
+    {
+      "node_id": "haoa-727230f8",
+      "zt_ip": "10.0.0.100",
+      "mesh_port": 35999,
+      "api_port": 35998,
+      "roles": [
+        "sunshine-host"
+      ],
+      "sunshine": {
+        "hostname": "haoa",
+        "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+        "version": "Sunshine v2026.608.173618.杂鱼",
+        "https_port": 47984,
+        "external_port": 47989,
+        "http_port": 47989,
+        "rtsp_port": 48010,
+        "state": "SUNSHINE_SERVER_FREE",
+        "pair_status": 0,
+        "current_game": 0,
+        "status_code": 200
+      },
+      "services": {
+        "sunshine": {
+          "hostname": "haoa",
+          "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+          "version": "Sunshine v2026.608.173618.杂鱼",
+          "https_port": 47984,
+          "external_port": 47989,
+          "http_port": 47989,
+          "rtsp_port": 48010,
+          "state": "SUNSHINE_SERVER_FREE",
+          "pair_status": 0,
+          "current_game": 0,
+          "status_code": 200
+        }
+      },
+      "bridge_ports": {
+        "https_port": 37984,
+        "http_port": 37989,
+        "rtsp_port": 38010,
+        "ctrl_port": 36000,
+        "sunshine_https_port": 47984,
+        "sunshine_http_port": 47989,
+        "sunshine_rtsp_port": 48010,
+        "mode": "hysteria",
+        "active_subflows": 8,
+        "warm_standby": 2
+      },
+      "nat_hints": {},
+      "metrics": {
+        "rtt_ms": 53.988,
+        "loss_rate": 0.0,
+        "peer_count": 2,
+        "uptime_s": 6.16
+      },
+      "discovered_via": [
+        "beacon",
+        "pex"
+      ],
+      "last_seen_age_sec": 0.158,
+      "is_self": false
+    }
+  ],
+  "counts": {
+    "beacon_tx": 5,
+    "beacon_rx": 11,
+    "beacon_invalid": 0,
+    "mcast_tx": 5,
+    "mcast_rx": 0,
+    "pex_tx": 8,
+    "pex_rx": 6,
+    "pex_invalid": 0,
+    "ping_tx": 8,
+    "ping_rx": 5,
+    "pong_tx": 5,
+    "pong_rx": 8,
+    "vps_tx": 1,
+    "vps_rx": 1,
+    "vps_errors": 0,
+    "vps_tx_bytes": 213,
+    "vps_rx_bytes": 1187,
+    "vps_relay_bytes": 0,
+    "dropped_hmac": 0,
+    "dropped_skew": 0,
+    "dropped_invalid": 0,
+    "peers_expired": 0,
+    "active_peers": 2,
+    "sunshine_hosts": 1
+  },
+  "uptime_sec": 5.369
+}

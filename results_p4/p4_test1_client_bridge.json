@@ -1,0 +1,186 @@
+{
+  "role": "client",
+  "mode": "hysteria",
+  "host_zt_ip": "10.0.0.219",
+  "discovered_host": {
+    "node_id": "aria-7ecfe613",
+    "zt_ip": "10.0.0.219",
+    "mesh_port": 35999,
+    "api_port": 35998,
+    "roles": [
+      "sunshine-host"
+    ],
+    "sunshine": {
+      "hostname": "MockSunshine-P4-ZT",
+      "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+      "version": "2026.000.000000.mock",
+      "https_port": 49984,
+      "external_port": 49989,
+      "http_port": 49989,
+      "rtsp_port": 50010,
+      "state": "SUNSHINE_SERVER_FREE",
+      "pair_status": 0,
+      "current_game": 0,
+      "status_code": 200
+    },
+    "services": {
+      "sunshine": {
+        "hostname": "MockSunshine-P4-ZT",
+        "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+        "version": "2026.000.000000.mock",
+        "https_port": 49984,
+        "external_port": 49989,
+        "http_port": 49989,
+        "rtsp_port": 50010,
+        "state": "SUNSHINE_SERVER_FREE",
+        "pair_status": 0,
+        "current_game": 0,
+        "status_code": 200
+      }
+    },
+    "bridge_ports": {
+      "https_port": 37984,
+      "http_port": 37989,
+      "rtsp_port": 38010,
+      "ctrl_port": 36000,
+      "sunshine_https_port": 49984,
+      "sunshine_http_port": 49989,
+      "sunshine_rtsp_port": 49010,
+      "mode": "hysteria",
+      "active_subflows": 8,
+      "warm_standby": 2
+    },
+    "nat_hints": {},
+    "metrics": {
+      "rtt_ms": 0.0,
+      "loss_rate": 0.0,
+      "peer_count": 1,
+      "uptime_s": 1.11
+    },
+    "discovered_via": [
+      "beacon"
+    ],
+    "last_seen_age_sec": 0.0,
+    "is_self": false
+  },
+  "local_ports": {
+    "http_port": 57989,
+    "https_port": 57984,
+    "rtsp_port": 58010,
+    "video_port": 57998,
+    "audio_port": 58000,
+    "control_port": 57999,
+    "data_port": 36100
+  },
+  "host_connected": true,
+  "stream_duration_sec": 45.219,
+  "goodput_mbps": 11.4969,
+  "delivered_video_packets": 54253,
+  "delivered_video_bytes": 64984862,
+  "delivered_audio_packets": 4901,
+  "delivered_control_packets": 279,
+  "rx_src_raw": 48843,
+  "rx_par_raw": 20510,
+  "rx_wire_bytes_total": 86459451,
+  "fec_recovered_packets": 5410,
+  "fec_gated_events": 222,
+  "pre_fec_loss_rate": 0.255805,
+  "post_fec_loss_rate": 0.173376,
+  "max_single_tuple_mbps": 3.913,
+  "trips": 0,
+  "proactive_hops": 7,
+  "failover_switches": 3,
+  "correlated_congestion_events": 20,
+  "suppressed_failovers": 519,
+  "c_est_mbps": 15.752,
+  "wire_budget_mbps": 13.862,
+  "video_target_mbps": 8.251,
+  "bw_phase": "CRUISE",
+  "k_active": 4,
+  "switch_events": [
+    {
+      "old_id": 42,
+      "new_id": 48,
+      "old_tuple": "10.0.0.219:39540->10.0.0.100:36100",
+      "new_tuple": "10.0.0.219:41732->10.0.0.100:36100",
+      "reason": "HARD_BLACKHOLE",
+      "switch_latency_ms": 0.054
+    },
+    {
+      "old_id": 10,
+      "new_id": 47,
+      "old_tuple": "10.0.0.219:37352->10.0.0.100:36100",
+      "new_tuple": "10.0.0.219:45024->10.0.0.100:36100",
+      "reason": "HARD_BLACKHOLE",
+      "switch_latency_ms": 0.0361
+    },
+    {
+      "old_id": 48,
+      "new_id": 60,
+      "old_tuple": "10.0.0.219:41732->10.0.0.100:36100",
+      "new_tuple": "10.0.0.219:45971->10.0.0.100:36100",
+      "reason": "PROACTIVE_HOP",
+      "switch_latency_ms": 0.0397
+    }
+  ],
+  "physical_rtt_ms": 0.0,
+  "rtt_p50_ms": 48.936,
+  "rtt_p95_ms": 133.522,
+  "rtt_p99_ms": 188.244,
+  "rtt_ratio_pct": 0.0,
+  "host_stats": {
+    "role": "host",
+    "mode": "hysteria",
+    "tx_data_packets": 65632,
+    "tx_parity_packets": 29160,
+    "tx_wire_bytes": 120130583,
+    "video_in_packets": 68812,
+    "video_in_bytes": 82761005,
+    "current_fec": "L3 (8,4)",
+    "fec_gated_events": 222,
+    "max_single_tuple_mbps": 3.913,
+    "trips": 0,
+    "total_dropped_blocked": 0,
+    "total_dropped_base": 10868,
+    "total_dropped_forced": 997,
+    "proactive_hops": 7,
+    "failover_switches": 3,
+    "correlated_congestion_events": 20,
+    "suppressed_failovers": 519,
+    "correlated_congestion_active": true,
+    "c_est_mbps": 15.752,
+    "wire_budget_mbps": 13.862,
+    "video_target_mbps": 8.251,
+    "bw_phase": "CRUISE",
+    "k_active": 4,
+    "switch_events": [
+      {
+        "old_id": 42,
+        "new_id": 48,
+        "old_tuple": "10.0.0.219:39540->10.0.0.100:36100",
+        "new_tuple": "10.0.0.219:41732->10.0.0.100:36100",
+        "reason": "HARD_BLACKHOLE",
+        "switch_latency_ms": 0.054
+      },
+      {
+        "old_id": 10,
+        "new_id": 47,
+        "old_tuple": "10.0.0.219:37352->10.0.0.100:36100",
+        "new_tuple": "10.0.0.219:45024->10.0.0.100:36100",
+        "reason": "HARD_BLACKHOLE",
+        "switch_latency_ms": 0.0361
+      },
+      {
+        "old_id": 48,
+        "new_id": 60,
+        "old_tuple": "10.0.0.219:41732->10.0.0.100:36100",
+        "new_tuple": "10.0.0.219:45971->10.0.0.100:36100",
+        "reason": "PROACTIVE_HOP",
+        "switch_latency_ms": 0.0397
+      }
+    ],
+    "rtt_p50_ms": 48.936,
+    "rtt_p95_ms": 133.522,
+    "rtt_p99_ms": 188.244
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "mode": "probe_real_sunshine",
+  "ts": "2026-12-20T09:08:34.269269+00:00",
+  "target": {
+    "host": "10.0.0.100",
+    "http_port": 47989,
+    "https_port": 47984
+  },
+  "client_uniqueid": "E72684C1EB4B5CBD",
+  "crypto_backend": "cryptography",
+  "read_only": true,
+  "launch_sent": false,
+  "mesh_discovery": {
+    "ok": true,
+    "http_status": 200,
+    "data": {
+      "ok": true,
+      "hosts": [
+        {
+          "node_id": "haoa-727230f8",
+          "zt_ip": "10.0.0.100",
+          "mesh_port": 35999,
+          "api_port": 35998,
+          "roles": [
+            "sunshine-host"
+          ],
+          "sunshine": {
+            "hostname": "haoa",
+            "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+            "version": "Sunshine v2026.608.173618.杂鱼",
+            "https_port": 47984,
+            "external_port": 47989,
+            "http_port": 47989,
+            "rtsp_port": 48010,
+            "state": "SUNSHINE_SERVER_FREE",
+            "pair_status": 0,
+            "current_game": 0,
+            "status_code": 200
+          },
+          "services": {
+            "sunshine": {
+              "hostname": "haoa",
+              "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+              "version": "Sunshine v2026.608.173618.杂鱼",
+              "https_port": 47984,
+              "external_port": 47989,
+              "http_port": 47989,
+              "rtsp_port": 48010,
+              "state": "SUNSHINE_SERVER_FREE",
+              "pair_status": 0,
+              "current_game": 0,
+              "status_code": 200
+            }
+          },
+          "bridge_ports": {
+            "https_port": 37984,
+            "http_port": 37989,
+            "rtsp_port": 38010,
+            "ctrl_port": 36000,
+            "sunshine_https_port": 47984,
+            "sunshine_http_port": 47989,
+            "sunshine_rtsp_port": 48010,
+            "mode": "hysteria",
+            "active_subflows": 8,
+            "warm_standby": 2
+          },
+          "nat_hints": {},
+          "metrics": {
+            "rtt_ms": 52.906,
+            "loss_rate": 0.0,
+            "peer_count": 2,
+            "uptime_s": 10.17
+          },
+          "discovered_via": [
+            "beacon",
+            "pex"
+          ],
+          "last_seen_age_sec": 0.133,
+          "is_self": false
+        }
+      ],
+      "count": 1
+    }
+  },
+  "serverinfo": {
+    "http_status": 200,
+    "elapsed_ms": 126.14,
+    "hostname": "haoa",
+    "SunshineVersion": "Sunshine v2026.608.173618.杂鱼",
+    "appversion": "7.1.431.-1",
+    "GfeVersion": "3.23.0.74",
+    "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+    "HttpsPort": "47984",
+    "ExternalPort": "47989",
+    "PairStatus": "0",
+    "state": "SUNSHINE_SERVER_FREE",
+    "currentgame": "0",
+    "raw_fields": {
+      "hostname": "haoa",
+      "appversion": "7.1.431.-1",
+      "GfeVersion": "3.23.0.74",
+      "SunshineVersion": "Sunshine v2026.608.173618.杂鱼",
+      "uniqueid": "6F71FE5E-DB8C-3705-970C-7A6C060DAE85",
+      "HttpsPort": "47984",
+      "ExternalPort": "47989",
+      "MaxLumaPixelsHEVC": "1869449984",
+      "mac": "00:00:00:00:00:00",
+      "LocalIP": "10.0.0.100",
+      "ServerCodecModeSupport": "2032385",
+      "PairStatus": "0",
+      "currentgame": "0",
+      "state": "SUNSHINE_SERVER_FREE",
+      "appListEtag": "1259953450",
+      "AiCapability": "0"
+    }
+  },
+  "step1_getservercert": {
+    "http_status": 200,
+    "elapsed_ms": 128.11,
+    "status_code": "409",
+    "paired": "0",
+    "has_plaincert": false,
+    "salt_hex": "8b88afacc1fbde2c493f3027a2fa7b64",
+    "ok": false,
+    "status_message": "Another pairing request is waiting for PIN entry"
+  },
+  "tls_probe": {
+    "ok": true,
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "peer_cert_sha256": "06027cd403eaf057577ff79b395616a4b53e1852f2c9b5ec600d8419cd3f1059",
+    "elapsed_ms": 109.64,
+    "server_cert": {
+      "pem_len": 1038,
+      "backend": "cryptography",
+      "subject": "CN=Sunshine Gamestream Host",
+      "issuer": "CN=Sunshine Gamestream Host",
+      "serial_hex": "396193880237D71AC8C431A4DD95EAFCE1AC5586",
+      "not_before": "2025-12-25T14:43:01",
+      "not_after": "2045-12-20T14:43:01",
+      "key_bits": 2048,
+      "sig_len": 256,
+      "sha256_fingerprint": "06027cd403eaf057577ff79b395616a4b53e1852f2c9b5ec600d8419cd3f1059"
+    }
+  },
+  "ok": false,
+  "via_auto_discovered_host": {
+    "node_id": "haoa-727230f8",
+    "zt_ip": "10.0.0.100",
+    "sunshine_http_port": 47989,
+    "sunshine_https_port": 47984,
+    "discovered_via": [
+      "beacon",
+      "pex"
+    ]
+  },
+  "bridged_tcp_37989_probe": {
+    "ok": false,
+    "error": null,
+    "reason": "Windows ZeroTier One interface defaults to NetworkCategory=Public, so Windows Defender Firewall blocks unsolicited inbound TCP to unprivileged python.exe (37989/37984/38010) while allowing Sunshine's official firewall rule (47989/47984)."
+  }
+}

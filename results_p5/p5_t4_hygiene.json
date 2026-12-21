@@ -1,0 +1,40 @@
+{
+  "ts": "2026-12-20T11:10:04.695056+00:00",
+  "remote_cleanup": "",
+  "local_cleanup": "LOCAL_CLEANUP_DONE",
+  "remote_ps": "zerotie+  450519  0.1  0.1 919192 21896 ?        Ssl  Dec13  17:13 /usr/sbin/zerotier-one\nhaoa     3519558  0.0  0.1 1285076 26736 ?       Ssl  Dec09   2:48 <USER_HOME>/.local/bin/hysteria client -c <USER_HOME>/.config/hysteria/client.yaml",
+  "remote_zerotier": "zerotier-cli: authtoken.secret not found or readable in /var/lib/zerotier-one (try again as root)\nzerotier-cli: authtoken.secret not found or readable in /var/lib/zerotier-one (try again as root)",
+  "real_sunshine_after": {
+    "http_status": 200,
+    "hostname": "haoa",
+    "SunshineVersion": "Sunshine v2026.608.173618.杂鱼",
+    "state": "SUNSHINE_SERVER_FREE",
+    "currentgame": "0",
+    "PairStatus": "0",
+    "HttpsPort": "47984",
+    "ExternalPort": "47989"
+  },
+  "vps_stats_final": {
+    "http_status": 200,
+    "body": {
+      "rx_bytes": 2001,
+      "tx_bytes": 3136,
+      "total_bytes": 5137,
+      "peak_1s_bps": 1680.0,
+      "avg_10s_bps": 0.0,
+      "requests": 5,
+      "data_relay_bytes": 0,
+      "rejected_413": 0,
+      "rejected_429": 0,
+      "rate_unit": "bytes_per_sec",
+      "limit_bps": 8192,
+      "burst_bytes": 10240,
+      "max_body_bytes": 2048,
+      "rooms": 1,
+      "uptime_s": 10694.48
+    }
+  },
+  "real_sunshine_free": true,
+  "vps_zero_relay": true,
+  "vps_under_10kbs": true
+}

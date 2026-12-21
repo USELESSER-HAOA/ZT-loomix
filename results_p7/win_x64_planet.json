@@ -1,0 +1,25 @@
+{
+  "roots": [
+    {
+      "address": "<ZT_PLANET_ROOT>",
+      "hosts": [
+        "<VPS_PUBLIC_IP>"
+      ],
+      "signaling_urls": [
+        "http://<VPS_PUBLIC_IP>/hysteria-sig"
+      ],
+      "stable_endpoints": [
+        "<VPS_PUBLIC_IP>/9994"
+      ]
+    }
+  ],
+  "signaling_urls": [
+    "http://<VPS_PUBLIC_IP>/hysteria-sig"
+  ],
+  "stable_endpoints": [
+    "<VPS_PUBLIC_IP>/9994"
+  ],
+  "timestamp": 1567191349589,
+  "valid": true,
+  "world_id": 149604618
+}

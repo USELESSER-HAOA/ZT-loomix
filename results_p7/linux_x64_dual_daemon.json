@@ -1,0 +1,413 @@
+{
+  "planet_world_id": 149604618,
+  "planet_signaling_urls": [
+    "http://<VPS_PUBLIC_IP>/hysteria-sig"
+  ],
+  "ephemeral_room": "hyzt-p7-linux-smoke-1797770491",
+  "port_a": 19994,
+  "port_b": 19995,
+  "run_sec": 20.0,
+  "signaling_stats_before": {
+    "url": "http://<VPS_PUBLIC_IP>/hysteria-sig/stats",
+    "http_status": 200,
+    "body": {
+      "rx_bytes": 90802,
+      "tx_bytes": 163820,
+      "total_bytes": 254622,
+      "peak_1s_bps": 1470.0,
+      "avg_10s_bps": 0.0,
+      "requests": 178,
+      "data_relay_bytes": 0,
+      "rejected_413": 0,
+      "rejected_429": 0,
+      "rate_unit": "bytes_per_sec",
+      "limit_bps": 8192,
+      "burst_bytes": 10240,
+      "max_body_bytes": 2048,
+      "rooms": 2,
+      "uptime_s": 16182.72
+    }
+  },
+  "nodeA": {
+    "pid": 2578886,
+    "elapsed_sec": 20.03,
+    "status_http": 200,
+    "status": {
+      "address": "7e871d882d",
+      "clock": 1797770512023,
+      "config": {
+        "settings": {
+          "allowTcpFallbackRelay": false,
+          "forceTcpRelay": false,
+          "homeDir": "/tmp/zt-p7-test/nodeA",
+          "hysteria": {
+            "enabled": true,
+            "kActive": 4,
+            "sWarm": 1,
+            "signalingEnabled": true,
+            "signalingIntervalSec": 5,
+            "signalingRoom": "hyzt-p7-linux-smoke-1797770491"
+          },
+          "listeningOn": [
+            "192.168.1.180/19994",
+            "192.168.1.180/35138",
+            "192.168.1.180/60274",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/19994",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/35138",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/60274"
+          ],
+          "portMappingEnabled": true,
+          "primaryPort": 19994,
+          "secondaryPort": 35138,
+          "surfaceAddresses": [
+            "<REMOTE_PUBLIC_IP>/18087",
+            "<REMOTE_PUBLIC_IP>/18091",
+            "<REMOTE_PUBLIC_IP>/18086"
+          ],
+          "tertiaryPort": 60274
+        }
+      },
+      "hysteria": {
+        "activeHyztPeers": 0,
+        "activePorts": [
+          34908,
+          43006,
+          56266,
+          46199
+        ],
+        "allowPlanetDataRelay": false,
+        "bwPhase": "STARTUP",
+        "cEstMbps": 15.36,
+        "capAcksSent": 0,
+        "capHellosSent": 0,
+        "dqMs": 0.0,
+        "enabled": true,
+        "fecLevel": 0,
+        "fecRedundancy": 0.0,
+        "inputFastMaxBytes": 256,
+        "isCongested": false,
+        "kActive": 4,
+        "knownPeers": 1,
+        "mtu": 1280,
+        "perTupleCapMbps": 4.0,
+        "planetPassedPkts": 7,
+        "planetRelayDroppedBytes": 0,
+        "planetRelayDroppedPkts": 0,
+        "planetStableEndpoints": [
+          "<VPS_PUBLIC_IP>/9994"
+        ],
+        "planetWorldId": 149604618,
+        "rotateIntervalSec": 25,
+        "rotations": 0,
+        "running": true,
+        "rxDedupPkts": 0,
+        "rxDeliveredPkts": 0,
+        "rxRecoveredPkts": 0,
+        "sWarm": 1,
+        "signalingFail": 0,
+        "signalingPeersDiscovered": 3,
+        "signalingSuccess": 4,
+        "signalingUrls": [
+          "http://<VPS_PUBLIC_IP>/hysteria-sig"
+        ],
+        "ssse3": true,
+        "txBytesRaw": 0,
+        "txBytesWire": 288,
+        "txConsumedPkts": 0,
+        "txParityPkts": 0,
+        "videoTargetMbps": 13.714285714285712,
+        "wireBudgetMbps": 15.36
+      },
+      "hysteriaVersion": "hysterianet-1.0",
+      "online": true,
+      "planetWorldId": 149604618,
+      "planetWorldTimestamp": 1567191349589,
+      "publicIdentity": "<REDACTED_PUBLIC_IDENTITY>",
+      "tcpFallbackActive": false,
+      "version": "1.16.2",
+      "versionBuild": 0,
+      "versionMajor": 1,
+      "versionMinor": 16,
+      "versionRev": 2
+    },
+    "hysteria_http": 200,
+    "hysteria": {
+      "activeHyztPeers": 0,
+      "activePorts": [
+        34908,
+        43006,
+        56266,
+        46199
+      ],
+      "allowPlanetDataRelay": false,
+      "bwPhase": "STARTUP",
+      "cEstMbps": 15.36,
+      "capAcksSent": 0,
+      "capHellosSent": 0,
+      "dqMs": 0.0,
+      "enabled": true,
+      "fecLevel": 0,
+      "fecRedundancy": 0.0,
+      "hysteriaVersion": "hysterianet-1.0",
+      "inputFastMaxBytes": 256,
+      "isCongested": false,
+      "kActive": 4,
+      "knownPeers": 1,
+      "mtu": 1280,
+      "perTupleCapMbps": 4.0,
+      "planetPassedPkts": 7,
+      "planetRelayDroppedBytes": 0,
+      "planetRelayDroppedPkts": 0,
+      "planetStableEndpoints": [
+        "<VPS_PUBLIC_IP>/9994"
+      ],
+      "planetWorldId": 149604618,
+      "rotateIntervalSec": 25,
+      "rotations": 0,
+      "running": true,
+      "rxDedupPkts": 0,
+      "rxDeliveredPkts": 0,
+      "rxRecoveredPkts": 0,
+      "sWarm": 1,
+      "signalingFail": 0,
+      "signalingPeersDiscovered": 3,
+      "signalingSuccess": 4,
+      "signalingUrls": [
+        "http://<VPS_PUBLIC_IP>/hysteria-sig"
+      ],
+      "ssse3": true,
+      "txBytesRaw": 0,
+      "txBytesWire": 288,
+      "txConsumedPkts": 0,
+      "txParityPkts": 0,
+      "videoTargetMbps": 13.714285714285712,
+      "wireBudgetMbps": 15.36
+    },
+    "alive_at_end": true
+  },
+  "nodeB": {
+    "pid": 2578887,
+    "elapsed_sec": 20.03,
+    "status_http": 200,
+    "status": {
+      "address": "cf5f92f933",
+      "clock": 1797770512024,
+      "config": {
+        "settings": {
+          "allowTcpFallbackRelay": false,
+          "forceTcpRelay": false,
+          "homeDir": "/tmp/zt-p7-test/nodeB",
+          "hysteria": {
+            "enabled": true,
+            "kActive": 4,
+            "sWarm": 1,
+            "signalingEnabled": true,
+            "signalingIntervalSec": 5,
+            "signalingRoom": "hyzt-p7-linux-smoke-1797770491"
+          },
+          "listeningOn": [
+            "192.168.1.180/19995",
+            "192.168.1.180/35221",
+            "192.168.1.180/43247",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/19995",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/35221",
+            "2409:8a38:6c37:4080:be24:11ff:fecd:a8a3/43247"
+          ],
+          "portMappingEnabled": true,
+          "primaryPort": 19995,
+          "secondaryPort": 35221,
+          "surfaceAddresses": [
+            "<REMOTE_PUBLIC_IP>/18094",
+            "<REMOTE_PUBLIC_IP>/18092",
+            "<REMOTE_PUBLIC_IP>/18093"
+          ],
+          "tertiaryPort": 43247
+        }
+      },
+      "hysteria": {
+        "activeHyztPeers": 0,
+        "activePorts": [
+          44817,
+          60697,
+          43296,
+          42764
+        ],
+        "allowPlanetDataRelay": false,
+        "bwPhase": "STARTUP",
+        "cEstMbps": 15.36,
+        "capAcksSent": 0,
+        "capHellosSent": 0,
+        "dqMs": 0.0,
+        "enabled": true,
+        "fecLevel": 0,
+        "fecRedundancy": 0.0,
+        "inputFastMaxBytes": 256,
+        "isCongested": false,
+        "kActive": 4,
+        "knownPeers": 1,
+        "mtu": 1280,
+        "perTupleCapMbps": 4.0,
+        "planetPassedPkts": 7,
+        "planetRelayDroppedBytes": 0,
+        "planetRelayDroppedPkts": 0,
+        "planetStableEndpoints": [
+          "<VPS_PUBLIC_IP>/9994"
+        ],
+        "planetWorldId": 149604618,
+        "rotateIntervalSec": 25,
+        "rotations": 0,
+        "running": true,
+        "rxDedupPkts": 0,
+        "rxDeliveredPkts": 0,
+        "rxRecoveredPkts": 0,
+        "sWarm": 1,
+        "signalingFail": 0,
+        "signalingPeersDiscovered": 4,
+        "signalingSuccess": 4,
+        "signalingUrls": [
+          "http://<VPS_PUBLIC_IP>/hysteria-sig"
+        ],
+        "ssse3": true,
+        "txBytesRaw": 0,
+        "txBytesWire": 384,
+        "txConsumedPkts": 0,
+        "txParityPkts": 0,
+        "videoTargetMbps": 13.714285714285712,
+        "wireBudgetMbps": 15.36
+      },
+      "hysteriaVersion": "hysterianet-1.0",
+      "online": true,
+      "planetWorldId": 149604618,
+      "planetWorldTimestamp": 1567191349589,
+      "publicIdentity": "<REDACTED_PUBLIC_IDENTITY>",
+      "tcpFallbackActive": false,
+      "version": "1.16.2",
+      "versionBuild": 0,
+      "versionMajor": 1,
+      "versionMinor": 16,
+      "versionRev": 2
+    },
+    "hysteria_http": 200,
+    "hysteria": {
+      "activeHyztPeers": 0,
+      "activePorts": [
+        44817,
+        60697,
+        43296,
+        42764
+      ],
+      "allowPlanetDataRelay": false,
+      "bwPhase": "STARTUP",
+      "cEstMbps": 15.36,
+      "capAcksSent": 0,
+      "capHellosSent": 0,
+      "dqMs": 0.0,
+      "enabled": true,
+      "fecLevel": 0,
+      "fecRedundancy": 0.0,
+      "hysteriaVersion": "hysterianet-1.0",
+      "inputFastMaxBytes": 256,
+      "isCongested": false,
+      "kActive": 4,
+      "knownPeers": 1,
+      "mtu": 1280,
+      "perTupleCapMbps": 4.0,
+      "planetPassedPkts": 7,
+      "planetRelayDroppedBytes": 0,
+      "planetRelayDroppedPkts": 0,
+      "planetStableEndpoints": [
+        "<VPS_PUBLIC_IP>/9994"
+      ],
+      "planetWorldId": 149604618,
+      "rotateIntervalSec": 25,
+      "rotations": 0,
+      "running": true,
+      "rxDedupPkts": 0,
+      "rxDeliveredPkts": 0,
+      "rxRecoveredPkts": 0,
+      "sWarm": 1,
+      "signalingFail": 0,
+      "signalingPeersDiscovered": 4,
+      "signalingSuccess": 4,
+      "signalingUrls": [
+        "http://<VPS_PUBLIC_IP>/hysteria-sig"
+      ],
+      "ssse3": true,
+      "txBytesRaw": 0,
+      "txBytesWire": 384,
+      "txConsumedPkts": 0,
+      "txParityPkts": 0,
+      "videoTargetMbps": 13.714285714285712,
+      "wireBudgetMbps": 15.36
+    },
+    "alive_at_end": true
+  },
+  "signaling_stats_after": {
+    "url": "http://<VPS_PUBLIC_IP>/hysteria-sig/stats",
+    "http_status": 200,
+    "body": {
+      "rx_bytes": 95336,
+      "tx_bytes": 171452,
+      "total_bytes": 266788,
+      "peak_1s_bps": 2914.0,
+      "avg_10s_bps": 518.8,
+      "requests": 188,
+      "data_relay_bytes": 0,
+      "rejected_413": 0,
+      "rejected_429": 0,
+      "rate_unit": "bytes_per_sec",
+      "limit_bps": 8192,
+      "burst_bytes": 10240,
+      "max_body_bytes": 2048,
+      "rooms": 3,
+      "uptime_s": 16202.81
+    }
+  },
+  "checks": {
+    "version_a_is_1_16_2": true,
+    "version_b_is_1_16_2": true,
+    "online_a": true,
+    "online_b": true,
+    "hysteria_running_a": true,
+    "hysteria_running_b": true,
+    "sig_urls_discovered_a": true,
+    "sig_urls_discovered_b": true,
+    "sig_registered_a": true,
+    "sig_registered_b": true,
+    "peers_discovered_a": true,
+    "peers_discovered_b": true,
+    "cap_hellos_a": 0,
+    "cap_hellos_b": 0,
+    "cap_acks_a": 0,
+    "cap_acks_b": 0,
+    "active_hyzt_peers_a": 0,
+    "active_hyzt_peers_b": 0,
+    "data_relay_bytes_before": 0,
+    "data_relay_bytes_after": 0,
+    "zero_data_relay": true
+  },
+  "log_tail_a": "WARNING: OpenTelemetry support is not enabled. Traces will not be exported.\nStarting Control Plane...\nStarting V6 Control Plane...\nControl Plane Stopped\nV6 Control Plane Stopped\n",
+  "log_tail_b": "WARNING: OpenTelemetry support is not enabled. Traces will not be exported.\nStarting Control Plane...\nStarting V6 Control Plane...\nControl Plane Stopped\nV6 Control Plane Stopped\n",
+  "cleanup": {
+    "killed_pids": [],
+    "leftover_test_procs": [],
+    "removed_dirs": true,
+    "system_procs_after": {
+      "zerotier": [
+        "450519 /usr/sbin/zerotier-one"
+      ],
+      "hysteria": [
+        "2579070 python3 -c import base64, sys; sys.argv=[sys.argv[0]]+sys.argv[1:]; exec(base64.b64decode('CmltcG9ydCBqc29uLCBvcywgc2h1dGlsLCBzaWduYWwsIHN1YnByb2Nlc3MsIHN5cywgdGltZQoKSlNPTl9CRUdJTiA9ICJfX1pUX1A3X0pTT05fQkVHSU5fXyIKSlNPTl9FTkQgPSAiX19aVF9QN19KU09OX0VORF9fIgprZWVwID0gKHN5cy5hcmd2WzFdID09ICIxIikKdGRpciA9IHN5cy5hcmd2WzJdCmJkaXIgPSBzeXMuYXJndlszXQoKciA9IHN1YnByb2Nlc3MucnVuKFsicGdyZXAiLCAiLWFmIiwgdGRpcl0sIHN0ZG91dD1zdWJwcm9jZXNzLlBJUEUsIHN0ZGVycj1zdWJwcm9jZXNzLkRFVk5VTEwpCmtpbGxlZCA9IFtdCmZvciBsbiBpbiByLnN0ZG91dC5kZWNvZGUoInV0Zi04IiwgInJlcGxhY2UiKS5zcGxpdGxpbmVzKCk6CiAgICBwYXJ0cyA9IGxuLnN0cmlwKCkuc3BsaXQoTm9uZSwgMSkKICAgIGlmIG5vdCBwYXJ0cyBvciBub3QgcGFydHNbMF0uaXNkaWdpdCgpOgogICAgICAgIGNvbnRpbnVlCiAgICBwaWQgPSBpbnQocGFydHNbMF0pCiAgICBpZiBwaWQgPT0gb3MuZ2V0cGlkKCkgb3IgInB5dGhvbjMiIGluIGxuIG9yICJwZ3JlcCIgaW4gbG46CiAgICAgICAgY29udGludWUKICAgIHRyeToKICAgICAgICBvcy5raWxsKHBpZCwgc2lnbmFsLlNJR1RFUk0pCiAgICAgICAga2lsbGVkLmFwcGVuZChwaWQpCiAgICBleGNlcHQgT1NFcnJvcjoKICAgICAgICBwYXNzCgppZiBraWxsZWQ6CiAgICB0aW1lLnNsZWVwKDEuMCkKZm9yIHBpZCBpbiBraWxsZWQ6CiAgICB0cnk6CiAgICAgICAgb3Mua2lsbChwaWQsIDApCiAgICAgICAgb3Mua2lsbChwaWQsIHNpZ25hbC5TSUdLSUxMKQogICAgZXhjZXB0IE9TRXJyb3I6CiAgICAgICAgcGFzcwoKaWYgbm90IGtlZXA6CiAgICBmb3IgcCBpbiAodGRpciwgYmRpcik6CiAgICAgICAgaWYgb3MucGF0aC5leGlzdHMocCk6CiAgICAgICAgICAgIHNodXRpbC5ybXRyZWUocCwgaWdub3JlX2Vycm9ycz1UcnVlKQoKbGVmdG92ZXIgPSBbXQpyMiA9IHN1YnByb2Nlc3MucnVuKFsicGdyZXAiLCAiLWFmIiwgdGRpcl0sIHN0ZG91dD1zdWJwcm9jZXNzLlBJUEUsIHN0ZGVycj1zdWJwcm9jZXNzLkRFVk5VTEwpCmZvciBsbiBpbiByMi5zdGRvdXQuZGVjb2RlKCJ1dGYtOCIsICJyZXBsYWNlIikuc3BsaXRsaW5lcygpOgogICAgaWYgInB5dGhvbjMiIGluIGxuIG9yICJwZ3JlcCIgaW4gbG46CiAgICAgICAgY29udGludWUKICAgIGxlZnRvdmVyLmFwcGVuZChsbikKCnN5c19wcm9jcyA9IHt9CmZvciBrLCBwYXQgaW4gKCgiemVyb3RpZXIiLCAiemVyb3RpZXItb25lIiksICgiaHlzdGVyaWEiLCAiaHlzdGVyaWEiKSk6CiAgICBycyA9IHN1YnByb2Nlc3MucnVuKFsicGdyZXAiLCAiLWFmIiwgcGF0XSwgc3Rkb3V0PXN1YnByb2Nlc3MuUElQRSwgc3RkZXJyPXN1YnByb2Nlc3MuREVWTlVMTCkKICAgIHN5c19wcm9jc1trXSA9IFtsbiBmb3IgbG4gaW4gcnMuc3Rkb3V0LmRlY29kZSgidXRmLTgiLCAicmVwbGFjZSIpLnNwbGl0bGluZXMoKSBpZiBsbi5zdHJpcCgpXQoKcHJpbnQoSlNPTl9CRUdJTikKcHJpbnQoanNvbi5kdW1wcyh7CiAgICAia2lsbGVkX3BpZHMiOiBraWxsZWQsCiAgICAibGVmdG92ZXJfdGVzdF9wcm9jcyI6IGxlZnRvdmVyLAogICAgInJlbW92ZWRfZGlycyI6IChub3Qga2VlcCksCiAgICAic3lzdGVtX3Byb2NzX2FmdGVyIjogc3lzX3Byb2NzLAp9KSkKcHJpbnQoSlNPTl9FTkQpCg==')) 0 /tmp/zt-p7-test /tmp/zt-hysteria-build",
+        "3519558 <USER_HOME>/.local/bin/hysteria client -c <USER_HOME>/.config/hysteria/client.yaml"
+      ]
+    },
+    "system_procs_before": {
+      "zerotier": [
+        "450519 /usr/sbin/zerotier-one"
+      ],
+      "hysteria": [
+        "3519558 <USER_HOME>/.local/bin/hysteria client -c <USER_HOME>/.config/hysteria/client.yaml"
+      ]
+    }
+  }
+}

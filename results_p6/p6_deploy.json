@@ -1,0 +1,21 @@
+{
+  "ts": "2026-12-20T11:38:21.453882+00:00",
+  "remote_host": "<NODE_USER>@10.0.0.219",
+  "remote_dir": "<USER_HOME>/hysterianet",
+  "gcc_version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "warning_count": 0,
+  "warnings": [],
+  "zero_warnings": true,
+  "check": {
+    "python": "3.12.3",
+    "native_available": true,
+    "lib_path": "<USER_HOME>/hysterianet/native/build/libhysteria_native.so",
+    "udp_bin": "<USER_HOME>/hysterianet/native/build/hysteria_udp",
+    "artifacts": {
+      "libhysteria_native.so": 33048,
+      "hysteria_udp": 47056,
+      "hysteria_bridge": 94696
+    }
+  },
+  "build_output": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0\n[build] Compiling shared library: /usr/bin/gcc -O3 -std=c11 -Wall -Wextra -shared -fPIC <USER_HOME>/hysterianet/native/hysteria_fec_pacer.c -o <USER_HOME>/hysterianet/native/build/libhysteria_native.so\n[build] Built <USER_HOME>/hysterianet/native/build/libhysteria_native.so (33048 bytes)\n[build] Compiling UDP engine: /usr/bin/gcc -O3 -std=c11 -Wall -Wextra <USER_HOME>/hysterianet/native/hysteria_udp_engine.c -o <USER_HOME>/hysterianet/native/build/hysteria_udp -lpthread -lm\n[build] Built <USER_HOME>/hysterianet/native/build/hysteria_udp (47056 bytes)\n[build] Compiling C bridge daemon: /usr/bin/gcc -O3 -std=c11 -Wall -Wextra <USER_HOME>/hysterianet/native/hysteria_bridge.c <USER_HOME>/hysterianet/native/hysteria_fec_pacer.c -o <USER_HOME>/hysterianet/native/build/hysteria_bridge -lpthread -lm\n[build] Built <USER_HOME>/hysterianet/native/build/hysteria_bridge (94696 bytes)\n[build] OK: {'library': '<USER_HOME>/hysterianet/native/build/libhysteria_native.so', 'udp_engine': '<USER_HOME>/hysterianet/native/build/hysteria_udp', 'bridge': '<USER_HOME>/hysterianet/native/build/hysteria_bridge'}\ntotal 188\ndrwxrwxr-x 2 haoa haoa  4096 Dec 20 11:38 .\ndrwxrwxr-x 3 haoa haoa  4096 Dec 20 11:38 ..\n-rwxrwxr-x 1 haoa haoa 94696 Dec 20 11:38 hysteria_bridge\n-rwxrwxr-x 1 haoa haoa 47056 Dec 20 11:38 hysteria_udp\n-rwxrwxr-x 1 haoa haoa 33048 Dec 20 11:38 libhysteria_native.so"
+}

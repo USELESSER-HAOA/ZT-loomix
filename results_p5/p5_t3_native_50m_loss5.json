@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "net_goodput_mbps": 54.989,
+  "wire_mbps": 74.8,
+  "max_single_tuple_mbps": 3.741,
+  "trips": 0,
+  "pre_fec_loss_pct": 4.966,
+  "post_fec_loss_pct": 0.023,
+  "rtt_p50_ms": 30.041,
+  "rtt_p95_ms": 30.061,
+  "rtt_p99_ms": 30.074,
+  "packets_sent": 85940,
+  "packets_received_src": 81672,
+  "packets_recovered": 4248,
+  "fec_encode_mbps": 22547.4,
+  "fec_decode_mbps": 65225.6,
+  "duration_sec": 15.0
+}

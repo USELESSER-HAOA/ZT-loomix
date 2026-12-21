@@ -1,0 +1,74 @@
+{
+  "role": "baseline-client",
+  "mode": "baseline_single_5tuple",
+  "target_mbps": 15.0,
+  "duration_sec": 30.0,
+  "peer": "10.0.0.219:38000",
+  "local": "0.0.0.0:38100",
+  "sent_data_pkts": 39476,
+  "sent_data_bytes": 47371200,
+  "rx_data_pkts": 8262,
+  "rx_data_bytes": 9914400,
+  "offered_mbps": 12.8443,
+  "wire_sent_mbps": 2.6882,
+  "net_goodput_mbps": 2.6438,
+  "loss_rate": 0.790708,
+  "physical_rtt_ms": 50.873,
+  "rtt_samples_count": 51,
+  "rtt_p50_ms": 51.721,
+  "rtt_p95_ms": 104.594,
+  "rtt_p99_ms": 169.911,
+  "rtt_ratio_pct": 101.67,
+  "server_stats": {
+    "rx_data_pkts": 8262,
+    "rx_data_bytes": 9914400,
+    "rx_pings": 59,
+    "max_seq": 39473,
+    "rx_duration_sec": 30.1557,
+    "rx_goodput_mbps": 2.6302
+  },
+  "qos_report": {
+    "config": {
+      "enabled": true,
+      "block_threshold_mbps": 5.0,
+      "blocked_drop_rate": 0.8,
+      "cooldown_sec": 60.0,
+      "renew_on_traffic": true,
+      "base_loss_rate": 0.0,
+      "burst_prob": 0.0,
+      "burst_len": 1.0,
+      "extra_owd_ms": 0.0,
+      "blackhole_at_sec": null,
+      "blackhole_dur_sec": 0.0,
+      "blackhole_drop_rate": 0.8
+    },
+    "summary": {
+      "tuple_count": 1,
+      "total_tx_packets": 39750,
+      "total_tx_bytes": 48166200,
+      "total_dropped_blocked": 31437,
+      "total_dropped_base": 0,
+      "total_dropped_forced": 0,
+      "total_trips": 1,
+      "max_single_tuple_mbps": 15.3051,
+      "forced_blackhole_events": []
+    },
+    "five_tuples": [
+      {
+        "five_tuple": "0.0.0.0:38100->10.0.0.219:38000",
+        "tx_packets": 39750,
+        "tx_bytes": 48166200,
+        "passed_packets": 8313,
+        "passed_bytes": 10080660,
+        "dropped_blocked": 31437,
+        "dropped_base": 0,
+        "dropped_forced": 0,
+        "drop_rate": 0.790868,
+        "max_mbps": 15.3051,
+        "trip_count": 1,
+        "blocked_seconds": 29.953,
+        "currently_blocked": true
+      }
+    ]
+  }
+}

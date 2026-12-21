@@ -1,0 +1,18 @@
+[Unit]
+Description=HysteriaNet Pure-C11 Sunshine Bridge Host Daemon (Production --no-qos)
+After=network-online.target zerotier-one.service
+Wants=network-online.target zerotier-one.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hysterianet
+# Production mode: --no-qos (no synthetic QoS loss/policer), real Sunshine on 127.0.0.1 (hostname=Elysia)
+ExecStart=/opt/hysterianet/native/build/hysteria_bridge host --bind-ip 10.0.0.220 --sunshine-host 127.0.0.1 --sunshine-http-port 47989 --sunshine-https-port 47984 --sunshine-rtsp-port 48010 --bridge-http-port 37989 --bridge-https-port 37984 --bridge-rtsp-port 38010 --ctrl-port 36000 --mode hysteria --no-qos --k-active 8 --s-warm 2 --per-tuple-cap 3.8 --initial-mbps 10 --max-mbps 1000 --t-hop-sec 90
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=10
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

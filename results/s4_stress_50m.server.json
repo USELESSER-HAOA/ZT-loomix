@@ -1,0 +1,16 @@
+{
+  "role": "hysteria-server",
+  "ok": true,
+  "bind": "127.0.0.1:40000..40030",
+  "total_ports": 31,
+  "extra_owd_ms": 15.0,
+  "direct_src_pkts": 96722,
+  "direct_src_bytes": 116066400,
+  "fec_par_pkts": 32279,
+  "fec_recovered_pkts": 17479,
+  "total_delivered_pkts": 107007,
+  "delivered_user_bytes": 128408400,
+  "bad_tag_pkts": 0,
+  "rx_duration_sec": 20.2763,
+  "rx_goodput_mbps": 50.6636
+}

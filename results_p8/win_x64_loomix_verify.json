@@ -1,0 +1,80 @@
+{
+  "size_bytes": 2781696,
+  "sha256": "95d590f07a6556a6fa4d5c7a6fbd91eb85b252360139c5177450f97bdea10c4d",
+  "version": "1.16.2+loomix",
+  "compat_test": {
+    "bw_budget_invariant_ok": true,
+    "bw_phase": "STARTUP",
+    "cap_negotiation_ok": true,
+    "ok": true,
+    "rs_cauchy_3_erasure_ok": true,
+    "ssse3": true,
+    "wire_pack_unpack_ok": true
+  },
+  "planet": {
+    "roots": [
+      {
+        "address": "<ZT_PLANET_ROOT>",
+        "hosts": [
+          "<VPS_PUBLIC_IP>"
+        ],
+        "signaling_urls": [
+          "http://<VPS_PUBLIC_IP>/loomix-sig"
+        ],
+        "stable_endpoints": [
+          "<VPS_PUBLIC_IP>/9994"
+        ]
+      }
+    ],
+    "signaling_urls": [
+      "http://<VPS_PUBLIC_IP>/loomix-sig"
+    ],
+    "stable_endpoints": [
+      "<VPS_PUBLIC_IP>/9994"
+    ],
+    "timestamp": 1567191349589,
+    "valid": true,
+    "world_id": 149604618
+  },
+  "bench_55m_loss5": {
+    "baseline": {
+      "fec_overhead_pct": 0.0,
+      "goodput_mbps": 11.1472,
+      "loss_rate": 0.7973531122745783,
+      "max_tuple_mbps": 55.008,
+      "post_fec_loss": 0.7973531122745783,
+      "recv_pkts": 6967,
+      "rotations": 0,
+      "rtt_p50_ms": 30.196,
+      "rtt_p95_ms": 30.201,
+      "rtt_p99_ms": 30.37,
+      "sent_pkts": 34380,
+      "trips": 1
+    },
+    "config": {
+      "block_drop": 0.8,
+      "block_mbps": 5.0,
+      "duration_sec": 6.0,
+      "loss": 0.05,
+      "mode": "both",
+      "rate_mbps": 55.0,
+      "rtt_ms": 30.0
+    },
+    "loomix": {
+      "fec_overhead_pct": 27.791540624394017,
+      "goodput_mbps": 54.9152,
+      "k_active": 21,
+      "loss_rate": 0.04969420738088037,
+      "max_tuple_mbps": 3.354336,
+      "post_fec_loss": 0.0016870273414776316,
+      "recovered_pkts": 1627,
+      "recv_pkts": 34322,
+      "rotations": 0,
+      "rtt_p50_ms": 31.941,
+      "rtt_p95_ms": 32.816,
+      "rtt_p99_ms": 33.338,
+      "sent_pkts": 34380,
+      "trips": 0.0
+    }
+  }
+}

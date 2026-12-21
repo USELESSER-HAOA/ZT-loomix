@@ -1,0 +1,329 @@
+{
+  "mode": "full_session",
+  "ts": "2026-12-20T11:08:26.056402+00:00",
+  "target": {
+    "host": "127.0.0.1",
+    "http_port": 57989,
+    "https_port": 57984,
+    "rtsp_port": 58010,
+    "video_port": 58998,
+    "audio_port": 59000,
+    "control_port": 58999
+  },
+  "client_uniqueid": "90B826C2A57A45C3",
+  "crypto_backend": "openssl-cli",
+  "mesh_discovery": {
+    "ok": true,
+    "http_status": 200,
+    "data": {
+      "ok": true,
+      "hosts": [
+        {
+          "node_id": "aria-e3c073f9",
+          "zt_ip": "10.0.0.219",
+          "mesh_port": 35999,
+          "api_port": 35998,
+          "roles": [
+            "sunshine-host"
+          ],
+          "sunshine": {
+            "hostname": "MockSunshine-P5-ZT",
+            "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+            "version": "2026.000.000000.mock",
+            "https_port": 49984,
+            "external_port": 49989,
+            "http_port": 49989,
+            "rtsp_port": 50010,
+            "state": "SUNSHINE_SERVER_FREE",
+            "pair_status": 0,
+            "current_game": 0,
+            "status_code": 200
+          },
+          "services": {
+            "sunshine": {
+              "hostname": "MockSunshine-P5-ZT",
+              "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+              "version": "2026.000.000000.mock",
+              "https_port": 49984,
+              "external_port": 49989,
+              "http_port": 49989,
+              "rtsp_port": 50010,
+              "state": "SUNSHINE_SERVER_FREE",
+              "pair_status": 0,
+              "current_game": 0,
+              "status_code": 200
+            }
+          },
+          "bridge_ports": {
+            "https_port": 37984,
+            "http_port": 37989,
+            "rtsp_port": 38010,
+            "ctrl_port": 36000,
+            "sunshine_https_port": 49984,
+            "sunshine_http_port": 49989,
+            "sunshine_rtsp_port": 49010,
+            "mode": "hysteria",
+            "active_subflows": 8,
+            "warm_standby": 2
+          },
+          "nat_hints": {},
+          "metrics": {
+            "rtt_ms": 125.0,
+            "loss_rate": 0.0,
+            "peer_count": 1,
+            "uptime_s": 2.65
+          },
+          "discovered_via": [
+            "beacon",
+            "pex"
+          ],
+          "last_seen_age_sec": 0.438,
+          "is_self": false
+        }
+      ],
+      "count": 1
+    }
+  },
+  "serverinfo_pre_pair": {
+    "http_status": 200,
+    "elapsed_ms": 213.72,
+    "hostname": "MockSunshine-P5-ZT",
+    "SunshineVersion": "2026.000.000000.mock",
+    "appversion": "7.1.431.-1",
+    "PairStatus": "0",
+    "state": "SUNSHINE_SERVER_FREE"
+  },
+  "pairing": {
+    "ok": true,
+    "pin_mode": "preset",
+    "hash_alg": "SHA-256",
+    "client_uniqueid": "90B826C2A57A45C3",
+    "steps": [
+      {
+        "step": 1,
+        "name": "getservercert",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 101.05,
+        "detail": {
+          "has_plaincert": true
+        }
+      },
+      {
+        "step": 2,
+        "name": "clientchallenge",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 117.38,
+        "detail": {
+          "challengeresponse_bytes": 48
+        }
+      },
+      {
+        "step": 3,
+        "name": "serverchallengeresp",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 111.37,
+        "detail": {
+          "pairingsecret_bytes": 272,
+          "server_hash_verified": true,
+          "server_sig_verified": true
+        }
+      },
+      {
+        "step": 4,
+        "name": "clientsecret",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 149.1,
+        "detail": {
+          "client_pairing_secret_bytes": 272
+        }
+      },
+      {
+        "step": 5,
+        "name": "pairchallenge_mtls",
+        "http_status": 200,
+        "paired": "1",
+        "ok": true,
+        "elapsed_ms": 169.57,
+        "detail": {
+          "mtls": true
+        }
+      }
+    ],
+    "server_cert": {
+      "pem_len": 1139,
+      "backend": "openssl-cli",
+      "subject": "CN=MockSunshine-P5-ZT",
+      "issuer": "CN=MockSunshine-P5-ZT",
+      "serial_hex": "3330BE74DE92259AC38DC72C5FC2560CEA24F5FD",
+      "not_before": "Dec 20 11:08:20 2026 GMT",
+      "not_after": "Dec 20 11:08:20 2027 GMT",
+      "sha256_fingerprint": "776e97c9d9a87dc0e0fad7adaec3116d9124808d5554f8e5f8b4c634a282648e",
+      "sig_len": 256
+    },
+    "server_hash_verified": true,
+    "server_sig_verified": true
+  },
+  "serverinfo_mtls": {
+    "http_status": 200,
+    "elapsed_ms": 167.81,
+    "PairStatus": "1",
+    "state": "SUNSHINE_SERVER_FREE",
+    "SunshineVersion": "2026.000.000000.mock"
+  },
+  "applist": {
+    "http_status": 200,
+    "elapsed_ms": 170.89,
+    "apps": [
+      {
+        "IsHdrSupported": "0",
+        "AppTitle": "Desktop",
+        "ID": "881448767"
+      }
+    ]
+  },
+  "launch": {
+    "http_status": 200,
+    "elapsed_ms": 158.16,
+    "gamesession": "1",
+    "sessionUrl0": "rtsp://127.0.0.1:49010",
+    "meta": {
+      "appid": "881448767",
+      "mode": "1920x1080x60",
+      "rikey_hex": "9be587c98d16cd1e80b0e0ec85ce5423",
+      "rikeyid": 708181158
+    }
+  },
+  "rtsp": {
+    "ok": true,
+    "session_id": "DEADBEEFCAFE",
+    "server_ports": {
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    },
+    "packet_size": 1200,
+    "fec_enable": 0,
+    "steps": [
+      {
+        "method": "OPTIONS",
+        "status": 200,
+        "elapsed_ms": 113.25
+      },
+      {
+        "method": "DESCRIBE",
+        "status": 200,
+        "elapsed_ms": 48.81,
+        "sdp_bytes": 190
+      },
+      {
+        "method": "SETUP",
+        "stream": "video",
+        "target": "streamid=video/0/0",
+        "status": 200,
+        "server_port": 57998,
+        "elapsed_ms": 49.12
+      },
+      {
+        "method": "SETUP",
+        "stream": "audio",
+        "target": "streamid=audio/0/0",
+        "status": 200,
+        "server_port": 58000,
+        "elapsed_ms": 47.81
+      },
+      {
+        "method": "SETUP",
+        "stream": "control",
+        "target": "streamid=control/13/0",
+        "status": 200,
+        "server_port": 57999,
+        "elapsed_ms": 47.7
+      },
+      {
+        "method": "ANNOUNCE",
+        "status": 200,
+        "elapsed_ms": 52.98,
+        "packet_size": 1200,
+        "fec_enable": 0
+      },
+      {
+        "method": "PLAY",
+        "status": 200,
+        "elapsed_ms": 134.49
+      }
+    ]
+  },
+  "keepalive": {
+    "udp_pings_sent": 162,
+    "enet_keepalives_sent": 150,
+    "ping_targets": {
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    }
+  },
+  "video_metrics": {
+    "duration_s": 45.003,
+    "active_stream_s": 44.947,
+    "expected_fps": 60.0,
+    "expected_frames_wall": 2700,
+    "frame_index_min": 0,
+    "frame_index_max": 2696,
+    "frame_index_span": 2697,
+    "total_frames_seen": 2697,
+    "complete_frames": 2384,
+    "incomplete_frames": 313,
+    "frame_completion_pct": 88.39,
+    "frame_completion_pct_vs_wall": 88.3,
+    "effective_fps": 52.97,
+    "idr_frames_seen": 45,
+    "idr_frames_complete": 39,
+    "idr_completion_pct": 86.67,
+    "p_frames_seen": 2652,
+    "p_frames_complete": 2345,
+    "rtp_packets_received": 43583,
+    "rtp_unique_packets": 43583,
+    "rtp_expected_span": 46579,
+    "rtp_packets_lost": 2996,
+    "rtp_loss_pct": 6.43,
+    "duplicate_rtp_packets": 0,
+    "out_of_order_packets": 1177,
+    "stream_pkt_idx_gaps": 4173,
+    "non_rtp_packets": 80,
+    "rtp_bytes_received": 51638257,
+    "rtp_payload_bytes": 50417933,
+    "video_bitrate_mbps": 9.1795,
+    "active_video_bitrate_mbps": 9.1909,
+    "payload_bitrate_mbps": 8.9626,
+    "frame_interval_p50_ms": 15.636,
+    "frame_interval_p95_ms": 43.637,
+    "frame_interval_p99_ms": 78.523,
+    "frame_interval_max_ms": 844.233
+  },
+  "audio_packets_received": 4896,
+  "control_packets_received": 275,
+  "cancel": {
+    "http_status": 200,
+    "elapsed_ms": 182.64,
+    "cancel": "1",
+    "ok": true
+  },
+  "ok": true,
+  "topology": {
+    "sunshine_host_zt_ip": "10.0.0.219",
+    "moonlight_client_zt_ip": "10.0.0.100",
+    "direction": "10.0.0.219 (mock_sunshine 50M + HostBridge) -> 10.0.0.100 (ClientBridge + consumer)",
+    "requested_initial_bitrate_mbps": 50.0,
+    "bw_initial_mbps": 10.0,
+    "bw_max_mbps": 1000.0,
+    "manual_20m_hint": false
+  }
+}

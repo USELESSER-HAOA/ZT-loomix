@@ -1,0 +1,41 @@
+{
+  "baseline": {
+    "fec_overhead_pct": 0.0,
+    "goodput_mbps": 10.4748,
+    "loss_rate": 0.8095684803001876,
+    "max_tuple_mbps": 55.008,
+    "post_fec_loss": 0.8095684803001876,
+    "recv_pkts": 8729,
+    "rotations": 0,
+    "rtt_p50_ms": 30.196,
+    "rtt_p95_ms": 30.372,
+    "rtt_p99_ms": 30.399,
+    "sent_pkts": 45838,
+    "trips": 1
+  },
+  "config": {
+    "block_drop": 0.8,
+    "block_mbps": 5.0,
+    "duration_sec": 8.0,
+    "loss": 0.1,
+    "mode": "both",
+    "rate_mbps": 55.0,
+    "rtt_ms": 30.0
+  },
+  "hysteria": {
+    "fec_overhead_pct": 53.25445772794042,
+    "goodput_mbps": 54.9804,
+    "k_active": 23,
+    "loss_rate": 0.10131037391468756,
+    "max_tuple_mbps": 3.707424,
+    "post_fec_loss": 0.000458135171691576,
+    "recovered_pkts": 4686,
+    "recv_pkts": 45817,
+    "rotations": 0,
+    "rtt_p50_ms": 36.832,
+    "rtt_p95_ms": 46.781,
+    "rtt_p99_ms": 52.541000000000004,
+    "sent_pkts": 45838,
+    "trips": 0.0
+  }
+}

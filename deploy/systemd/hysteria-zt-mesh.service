@@ -1,0 +1,22 @@
+[Unit]
+Description=HysteriaNet ZeroTier Multi-Node Self-Discovery Mesh (Sunshine Host)
+Documentation=file:///opt/hysterianet/configs/vps-signaling-spec.yaml
+After=network-online.target zerotier-one.service
+Wants=network-online.target zerotier-one.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/hysterianet
+Environment=PYTHONPATH=/opt/hysterianet/src
+Environment=PYTHONUNBUFFERED=1
+# Configure VM_ZT_IP, SIG_URL, MESH_ROOM (and optional HYSTERIANET_MESH_KEY) in /etc/hysterianet/mesh.env
+EnvironmentFile=-/etc/hysterianet/mesh.env
+ExecStart=/usr/bin/python3 -m hysterianet.zt_mesh --zt-ip ${VM_ZT_IP} --sunshine-http-port 47989 --sig-url ${SIG_URL} --room ${MESH_ROOM} --bridge-ports-json '{"http":37989,"https":37984,"rtsp":38010,"ctrl":36000,"impl":"c-bridge"}'
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+LimitNOFILE=16384
+
+[Install]
+WantedBy=multi-user.target

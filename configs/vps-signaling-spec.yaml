@@ -1,0 +1,122 @@
+# HysteriaNet — 公网 VPS 零中转控制面与 Moon 部署规范
+# 严格硬约束：公网 VPS 仅承担超低带宽控制面信令与可选 ZeroTier Moon 身份发现；
+# 严禁部署 pylon / TCP fallback relay 或承担任何视频串流数据面中转！
+# 对齐文档：docs/00-architecture-overview.md、docs/01-nat4-traversal-and-signaling.md
+
+meta:
+  schema_version: "1.0"
+  role: "control-plane-only-zero-relay"
+  latency_target_note: "端到端交互延迟 <= 物理 RTT 的 125%（额外开销 <= +25%）"
+
+bandwidth_budget:
+  # 严格红线：< 10 KB/s 瞬时峰值，< 50 MB/月（按 30 天 = 2,592,000 s 计）
+  hard_cap_bytes_per_sec: 8192       # 8 KB/s 持续速率令牌桶硬上限
+  hard_burst_bytes: 10240            # 10 KB 突发桶深
+  monthly_limit_mb: 50.0             # 结算硬上限（十进制 MB）
+  expected_monthly_mb:
+    conservative_with_moon_60s: 37.43  # 含常驻 Moon 60s 保活 (35.70 MiB)
+    optimized_with_moon_120s: 22.17    # Moon 120s + TCP 180s + 探测 9 次/天 (21.14 MiB)
+    tier2_no_persistent_moon: 15.66    # 纯自建信令无常驻 Moon (14.93 MiB)
+  expected_cold_start_peak_kib_s: 7.08
+  expected_cold_start_peak_margin_kib_s: 8.85
+
+signaling_server:
+  binary: "hysteria-sig"
+  transport: "tcp+noise_ik"          # 复用 CGNAT 长 TCP ESTABLISHED 超时 (300~3600s)
+  listen_control: "0.0.0.0:44300"    # 控制信令端口（可选 WSS 伪装至反向代理后）
+  # RFC 5780 探测双端点：最佳实践为绑定两个不同公网 IP；
+  # 若仅单 IP，使用双端口可探测 APDM 步进/PBA 映射行为（注：单 IP 无法严格区分 ADF 与 APDF）。
+  probe_endpoints:
+    - id: "probe-1"
+      bind: "YOUR_VPS_IP_1:34781"
+      protocol: "udp"
+    - id: "probe-2"
+      bind: "YOUR_VPS_IP_2_OR_IP_1:34782"
+      protocol: "udp"
+  keepalive_interval_sec: 120        # 优化档可调至 180
+  time_sync:
+    algorithm: "cristian-min-rtt"
+    samples_per_punch: 3
+    guard_margin_ms: 80              # 推荐区间 60~100 ms
+  punch_limits:
+    max_probe_pps_per_peer: 500      # 严禁 1ms 洪泛触发对端 IPS 拉黑
+    nat4_l_pba_window: 256
+    nat4_r_default_matrix: "256x256" # 单波 63.21%，最多 3~5 波退避
+  forbidden_features:
+    - "data_plane_relay"
+    - "telemetry_forwarding"           # 全部常规 RTT/丢包遥测必须走 P2P 内部信道
+    - "routine_port_hop_relay"         # 常规 90s 端口轮换与补洞必须走 P2P 主控信道
+
+zerotier_moon:
+  enabled_in_tier1: true
+  enabled_in_tier2: false
+  udp_port: 9993
+  tcp_fallback_relay_enabled: false  # 严禁部署 pylon 或开放 TCP 443 relay
+  note: >
+    仅靠 allowTcpFallbackRelay=false 无法阻止 ZeroTier UDP 经 Moon 静默中转；
+    必须叠加下方 nftables 包长分级令牌桶 + tc 物理限速（锁 3）。
+
+# 锁 3：VPS 端物理硬限速防火墙规则（可直接保存为 /etc/nftables.d/hysteria-vps.nft 加载）
+# 注：使用标准 nftables 单位 kbytes/second 与 kbytes；
+# 各规则配额之和严格 <= 8 kbytes/s（2+2+3+1=8），突发和 <= 10 kbytes（3+2+3+2=10），
+# 保证即使全部端口并发打满也绝对无法突破 < 10 KB/s 红线！
+# 包长分级放行避免一刀切丢弃合法的 500~1200 B ZeroTier 证书/网络规则包，同时彻底阻断 50 Mbps 数据中转。
+firewall_nftables: |
+  table inet hysteria_vps_guard {
+      counter in_moon_small_drop {}
+      counter in_moon_large_drop {}
+      counter in_sig_drop {}
+      counter out_moon_small_drop {}
+      counter out_moon_large_drop {}
+      counter out_sig_drop {}
+
+      chain input_guard {
+          type filter hook input priority filter; policy accept;
+
+          # ZeroTier Moon UDP 9993：小包 (<256 B) 限 2 kbytes/s，大包 (>=256 B) 限 2 kbytes/s
+          udp dport 9993 meta length < 256 limit rate over 2 kbytes/second burst 3 kbytes counter name in_moon_small_drop drop
+          udp dport 9993 meta length >= 256 limit rate over 2 kbytes/second burst 2 kbytes counter name in_moon_large_drop drop
+
+          # 自建信令控制面 (TCP 44300) 与 RFC 5780 探针 (UDP 34781-34782) 合计硬限 <= 4 kbytes/s
+          tcp dport 44300 limit rate over 3 kbytes/second burst 3 kbytes counter name in_sig_drop drop
+          udp dport { 34781, 34782 } limit rate over 1024 bytes/second burst 2 kbytes counter name in_sig_drop drop
+      }
+
+      chain output_guard {
+          type filter hook output priority filter; policy accept;
+
+          # 双向对称硬闸门（单向配额之和严格 = 8 kbytes/s，突发和 = 10 kbytes）
+          udp sport 9993 meta length < 256 limit rate over 2 kbytes/second burst 3 kbytes counter name out_moon_small_drop drop
+          udp sport 9993 meta length >= 256 limit rate over 2 kbytes/second burst 2 kbytes counter name out_moon_large_drop drop
+          tcp sport 44300 limit rate over 3 kbytes/second burst 3 kbytes counter name out_sig_drop drop
+          udp sport { 34781, 34782 } limit rate over 1024 bytes/second burst 2 kbytes counter name out_sig_drop drop
+      }
+  }
+
+# 内核 tc 二次硬上限（防御 nftables 规则误删，仅覆盖出口并显式匹配 L4 协议，避免误限同端口异协议流量）
+tc_shaping:
+  enabled: true
+  interface: "eth0"
+  commands:
+    - "tc qdisc replace dev eth0 root handle 1: htb default 10"
+    - "tc class replace dev eth0 parent 1: classid 1:10 htb rate 1000mbit"
+    - "tc class replace dev eth0 parent 1: classid 1:20 htb rate 64kbit ceil 64kbit burst 10k"
+    - "tc filter replace dev eth0 protocol ip parent 1:0 prio 1 u32 match ip protocol 17 0xff match ip sport 9993 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ip parent 1:0 prio 2 u32 match ip protocol 6 0xff match ip sport 44300 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ip parent 1:0 prio 3 u32 match ip protocol 17 0xff match ip sport 34781 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ip parent 1:0 prio 4 u32 match ip protocol 17 0xff match ip sport 34782 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ipv6 parent 1:0 prio 5 u32 match ip6 protocol 17 0xff match ip6 sport 9993 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ipv6 parent 1:0 prio 6 u32 match ip6 protocol 6 0xff match ip6 sport 44300 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ipv6 parent 1:0 prio 7 u32 match ip6 protocol 17 0xff match ip6 sport 34781 0xffff flowid 1:20"
+    - "tc filter replace dev eth0 protocol ipv6 parent 1:0 prio 8 u32 match ip6 protocol 17 0xff match ip6 sport 34782 0xffff flowid 1:20"
+
+# 锁 5：流量计量与自动熔断守护策略（建议 systemd timer 每 60s 采样）
+# 注：1.6 MB/日 × 30 天 = 48.0 MB < 50 MB/月结算红线（保守基线日均约 1.25 MB/日）
+circuit_breaker:
+  sample_interval_sec: 60
+  trigger_10s_avg_rate_kbytes_s: 10
+  trigger_daily_total_mb: 1.6
+  action_on_trigger:
+    - "立即发送告警（Webhook / 邮件）"
+    - "将 hysteria_vps_guard 切换为 lockdown 模式（DROP 9993/44300/34781/34782，仅保留 SSH 维护端口）"
+    - "记录异常源 IP 与计数快照供人工复核，禁止自动恢复"

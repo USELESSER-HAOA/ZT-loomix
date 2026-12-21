@@ -1,0 +1,13 @@
+{
+  "role": "baseline-server",
+  "bind": "0.0.0.0:38000",
+  "extra_owd_ms": 0.0,
+  "client_addr": "10.0.0.100:38100",
+  "stop_received": true,
+  "rx_data_pkts": 8262,
+  "rx_data_bytes": 9914400,
+  "rx_pings": 59,
+  "max_seq": 39473,
+  "rx_duration_sec": 30.1557,
+  "rx_goodput_mbps": 2.6302
+}

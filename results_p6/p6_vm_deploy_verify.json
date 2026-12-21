@@ -1,0 +1,167 @@
+{
+  "ts": "2026-12-20T19:46:00+08:00",
+  "vm_direct_serverinfo": {
+    "status": 200,
+    "hostname": "Elysia",
+    "uniqueid": "<SUNSHINE_UNIQUE_ID>",
+    "state": "SUNSHINE_SERVER_BUSY",
+    "LocalIP": "10.0.0.220"
+  },
+  "vm_bridge_serverinfo": {
+    "status": 200,
+    "hostname": "Elysia",
+    "uniqueid": "<SUNSHINE_UNIQUE_ID>",
+    "state": "SUNSHINE_SERVER_BUSY",
+    "LocalIP": "127.0.0.1"
+  },
+  "vm_direct_tls": {
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "sha256": "d72eb7fcd083ab47a4466cd67390d2bd9c3345899a979f1747a21b59b1ce4e54",
+    "der_len": 726
+  },
+  "vm_bridge_tls": {
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "sha256": "d72eb7fcd083ab47a4466cd67390d2bd9c3345899a979f1747a21b59b1ce4e54",
+    "der_len": 726
+  },
+  "tls_passthrough_exact_match": true,
+  "zt_mesh_discovered_vm": {
+    "node_id": "elysia-0ae7c403",
+    "zt_ip": "10.0.0.220",
+    "mesh_port": 35999,
+    "api_port": 35998,
+    "roles": [
+      "sunshine-host"
+    ],
+    "sunshine": {
+      "hostname": "Elysia",
+      "uniqueid": "<SUNSHINE_UNIQUE_ID>",
+      "version": "",
+      "https_port": 47984,
+      "external_port": 47989,
+      "http_port": 47989,
+      "rtsp_port": 48010,
+      "state": "SUNSHINE_SERVER_BUSY",
+      "pair_status": 0,
+      "current_game": 881448767,
+      "status_code": 200
+    },
+    "services": {
+      "sunshine": {
+        "hostname": "Elysia",
+        "uniqueid": "<SUNSHINE_UNIQUE_ID>",
+        "version": "",
+        "https_port": 47984,
+        "external_port": 47989,
+        "http_port": 47989,
+        "rtsp_port": 48010,
+        "state": "SUNSHINE_SERVER_BUSY",
+        "pair_status": 0,
+        "current_game": 881448767,
+        "status_code": 200
+      }
+    },
+    "bridge_ports": {
+      "http": 37989,
+      "https": 37984,
+      "rtsp": 38010,
+      "ctrl": 36000,
+      "impl": "c-bridge"
+    },
+    "nat_hints": {},
+    "metrics": {
+      "rtt_ms": 0.0,
+      "loss_rate": 0.0,
+      "peer_count": 1,
+      "uptime_s": 33.44
+    },
+    "discovered_via": [
+      "beacon"
+    ],
+    "last_seen_age_sec": 0.031,
+    "is_self": false
+  },
+  "local_c_client_serverinfo": {
+    "status": 200,
+    "hostname": "Elysia",
+    "uniqueid": "<SUNSHINE_UNIQUE_ID>",
+    "state": "SUNSHINE_SERVER_BUSY",
+    "LocalIP": "127.0.0.1"
+  },
+  "local_c_client_tls": {
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "sha256": "d72eb7fcd083ab47a4466cd67390d2bd9c3345899a979f1747a21b59b1ce4e54",
+    "der_len": 726
+  },
+  "e2e_tls_exact_match": true,
+  "local_c_client_stats_live": {
+    "role": "client",
+    "mode": "hysteria",
+    "host_ip": "10.0.0.220",
+    "local_ports": {
+      "http": 57989,
+      "https": 57984,
+      "rtsp": 58010,
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    },
+    "delivered_video_packets": 0,
+    "delivered_video_bytes": 0,
+    "delivered_audio_packets": 0,
+    "delivered_ctrl_packets": 0,
+    "goodput_mbps": 0.0,
+    "rx_src_raw": 0,
+    "rx_par_raw": 0,
+    "expected_src_packets": 0,
+    "fec_recovered_packets": 0,
+    "pre_fec_loss_rate": 0.0,
+    "post_fec_loss_rate": 0.0,
+    "last_owd_ms": 0.0
+  },
+  "local_c_client_stats_final": {
+    "role": "client",
+    "mode": "hysteria",
+    "host_ip": "10.0.0.220",
+    "local_ports": {
+      "http": 57989,
+      "https": 57984,
+      "rtsp": 58010,
+      "video": 57998,
+      "audio": 58000,
+      "control": 57999
+    },
+    "delivered_video_packets": 0,
+    "delivered_video_bytes": 0,
+    "delivered_audio_packets": 0,
+    "delivered_ctrl_packets": 0,
+    "goodput_mbps": 0.0,
+    "rx_src_raw": 0,
+    "rx_par_raw": 0,
+    "expected_src_packets": 0,
+    "fec_recovered_packets": 0,
+    "pre_fec_loss_rate": 0.0,
+    "post_fec_loss_rate": 0.0,
+    "last_owd_ms": 0.0
+  },
+  "vps_stats": {
+    "rx_bytes": 1859,
+    "tx_bytes": 3549,
+    "total_bytes": 5408,
+    "peak_1s_bps": 1362.0,
+    "avg_10s_bps": 136.2,
+    "requests": 6,
+    "data_relay_bytes": 0,
+    "rejected_413": 0,
+    "rejected_429": 0,
+    "rate_unit": "bytes_per_sec",
+    "limit_bps": 8192,
+    "burst_bytes": 10240,
+    "max_body_bytes": 2048,
+    "rooms": 1,
+    "uptime_s": 12853.38
+  }
+}

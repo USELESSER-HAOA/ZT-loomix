@@ -1,0 +1,4551 @@
+diff --git a/ext/loomix/LoomixTransport.cpp b/ext/loomix/LoomixTransport.cpp
+new file mode 100644
+index 0000000..a649d99
+--- /dev/null
++++ b/ext/loomix/LoomixTransport.cpp
+@@ -0,0 +1,2662 @@
++/*
++ * Loomix Native Multi-5-Tuple UDP Transport for ZeroTierOne 1.16.2
++ */
++
++#ifdef _WIN32
++#  ifndef WIN32_LEAN_AND_MEAN
++#    define WIN32_LEAN_AND_MEAN
++#  endif
++#  ifndef NOMINMAX
++#    define NOMINMAX
++#  endif
++#  include <winsock2.h>
++#  include <ws2tcpip.h>
++#  include <windows.h>
++#  include <mmsystem.h>
++#else
++#  include <arpa/inet.h>
++#  include <errno.h>
++#  include <fcntl.h>
++#  include <netinet/in.h>
++#  include <sys/select.h>
++#  include <sys/socket.h>
++#  include <sys/types.h>
++#  include <unistd.h>
++#endif
++
++#include "LoomixTransport.hpp"
++#include "loomix_fec_pacer.h"
++
++#include "../../node/Buffer.hpp"
++#include "../cpp-httplib/httplib.h"
++
++#include <algorithm>
++#include <array>
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <iomanip>
++#include <iostream>
++#include <limits>
++#include <queue>
++#include <random>
++#include <sstream>
++
++namespace ZeroTier {
++namespace Loomix {
++
++namespace {
++
++// ---------------------------------------------------------------------------
++// Cross-platform socket helpers
++// ---------------------------------------------------------------------------
++#ifdef _WIN32
++using SocketFd = SOCKET;
++static constexpr SocketFd kInvalidSocket = INVALID_SOCKET;
++inline void closeSocket(SocketFd s) {
++	if (s != kInvalidSocket) closesocket(s);
++}
++inline bool setNonBlocking(SocketFd s) {
++	u_long mode = 1;
++	return ioctlsocket(s, FIONBIO, &mode) == 0;
++}
++inline bool isWouldBlock() {
++	int e = WSAGetLastError();
++	return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS || e == WSAECONNRESET;
++}
++inline void ensureWsaInit() {
++	static std::once_flag once;
++	std::call_once(once, []() {
++		WSADATA wsa;
++		WSAStartup(MAKEWORD(2, 2), &wsa);
++	});
++}
++using SockLenT = int;
++#else
++using SocketFd = int;
++static constexpr SocketFd kInvalidSocket = -1;
++inline void closeSocket(SocketFd s) {
++	if (s >= 0) ::close(s);
++}
++inline bool setNonBlocking(SocketFd s) {
++	int fl = fcntl(s, F_GETFL, 0);
++	if (fl < 0) return false;
++	return fcntl(s, F_SETFL, fl | O_NONBLOCK) == 0;
++}
++inline bool isWouldBlock() {
++	return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS;
++}
++inline void ensureWsaInit() {}
++using SockLenT = socklen_t;
++#endif
++
++inline void setSocketBuf4MB(SocketFd s) {
++	int sz = 4 * 1024 * 1024;
++	setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&sz), sizeof(sz));
++	setsockopt(s, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&sz), sizeof(sz));
++}
++
++inline int64_t nowNs() { return hn_now_ns(); }
++inline double nowSec() { return static_cast<double>(hn_now_ns()) * 1e-9; }
++inline uint64_t nowEpochMs() {
++	return static_cast<uint64_t>(
++		std::chrono::duration_cast<std::chrono::milliseconds>(
++			std::chrono::system_clock::now().time_since_epoch()).count());
++}
++inline uint32_t nowTruncUs() {
++	return static_cast<uint32_t>((hn_now_ns() / 1000LL) & 0xFFFFFFFFLL);
++}
++
++// Big-endian integer helpers
++inline void wr16(uint8_t* p, uint16_t v) {
++	p[0] = static_cast<uint8_t>((v >> 8) & 0xFF);
++	p[1] = static_cast<uint8_t>(v & 0xFF);
++}
++inline void wr32(uint8_t* p, uint32_t v) {
++	p[0] = static_cast<uint8_t>((v >> 24) & 0xFF);
++	p[1] = static_cast<uint8_t>((v >> 16) & 0xFF);
++	p[2] = static_cast<uint8_t>((v >> 8) & 0xFF);
++	p[3] = static_cast<uint8_t>(v & 0xFF);
++}
++inline uint16_t rd16(const uint8_t* p) {
++	return static_cast<uint16_t>((static_cast<uint16_t>(p[0]) << 8) | p[1]);
++}
++inline uint32_t rd32(const uint8_t* p) {
++	return (static_cast<uint32_t>(p[0]) << 24)
++		| (static_cast<uint32_t>(p[1]) << 16)
++		| (static_cast<uint32_t>(p[2]) << 8)
++		| static_cast<uint32_t>(p[3]);
++}
++
++inline std::string ipToStr(const struct sockaddr_storage* ss) {
++	if (!ss) return "";
++	char buf[INET6_ADDRSTRLEN] = { 0 };
++	if (ss->ss_family == AF_INET) {
++		const auto* s4 = reinterpret_cast<const struct sockaddr_in*>(ss);
++		inet_ntop(AF_INET, &s4->sin_addr, buf, sizeof(buf));
++		return buf;
++	}
++	if (ss->ss_family == AF_INET6) {
++		const auto* s6 = reinterpret_cast<const struct sockaddr_in6*>(ss);
++		inet_ntop(AF_INET6, &s6->sin6_addr, buf, sizeof(buf));
++		return buf;
++	}
++	return "";
++}
++
++inline uint16_t addrPort(const struct sockaddr_storage* ss) {
++	if (!ss) return 0;
++	if (ss->ss_family == AF_INET) {
++		return ntohs(reinterpret_cast<const struct sockaddr_in*>(ss)->sin_port);
++	}
++	if (ss->ss_family == AF_INET6) {
++		return ntohs(reinterpret_cast<const struct sockaddr_in6*>(ss)->sin6_port);
++	}
++	return 0;
++}
++
++inline std::string addrKey(const struct sockaddr_storage* ss) {
++	std::string ip = ipToStr(ss);
++	if (ip.empty()) return "";
++	if (ss->ss_family == AF_INET6) {
++		return "[" + ip + "]:" + std::to_string(addrPort(ss));
++	}
++	return ip + ":" + std::to_string(addrPort(ss));
++}
++
++inline struct sockaddr_storage makeV4Addr(const std::string& ip, uint16_t port) {
++	struct sockaddr_storage ss;
++	std::memset(&ss, 0, sizeof(ss));
++	auto* s4 = reinterpret_cast<struct sockaddr_in*>(&ss);
++	s4->sin_family = AF_INET;
++	s4->sin_port = htons(port);
++	if (ip.empty() || ip == "0.0.0.0") {
++		s4->sin_addr.s_addr = htonl(INADDR_ANY);
++	} else {
++		inet_pton(AF_INET, ip.c_str(), &s4->sin_addr);
++	}
++	return ss;
++}
++
++inline std::string fiveTupleKey(const std::string& srcIp, uint16_t srcPort,
++                                const std::string& dstIp, uint16_t dstPort) {
++	return srcIp + ":" + std::to_string(srcPort) + "->" + dstIp + ":" + std::to_string(dstPort);
++}
++
++inline std::string toHex10(uint64_t addr) {
++	char buf[32];
++	std::snprintf(buf, sizeof(buf), "%010llx", static_cast<unsigned long long>(addr & 0xFFFFFFFFFFULL));
++	return buf;
++}
++
++inline std::string formatSignalingUrl(const std::string& scheme, const std::string& host, int port, const std::string& path, bool isIpv6) {
++	std::string s = scheme.empty() ? "http" : scheme;
++	std::string p = path.empty() ? "/loomix-sig" : path;
++	if (p[0] != '/') p = "/" + p;
++	while (p.size() > 1 && p.back() == '/') p.pop_back();
++	std::string h = isIpv6 ? ("[" + host + "]") : host;
++	bool defaultPort = (s == "http" && port == 80) || (s == "https" && port == 443) || port <= 0;
++	if (defaultPort) {
++		return s + "://" + h + p;
++	}
++	return s + "://" + h + ":" + std::to_string(port) + p;
++}
++
++struct ParsedUrl {
++	std::string scheme = "http";
++	std::string host;
++	int port = 80;
++	std::string basePath = "/loomix-sig";
++	bool valid = false;
++};
++
++ParsedUrl parseUrl(const std::string& url) {
++	ParsedUrl out;
++	if (url.empty()) return out;
++	size_t sp = url.find("://");
++	size_t pos = 0;
++	if (sp != std::string::npos) {
++		out.scheme = url.substr(0, sp);
++		pos = sp + 3;
++	}
++	out.port = (out.scheme == "https") ? 443 : 80;
++	size_t pathPos = url.find('/', pos);
++	std::string authority = (pathPos == std::string::npos) ? url.substr(pos) : url.substr(pos, pathPos - pos);
++	out.basePath = (pathPos == std::string::npos) ? "" : url.substr(pathPos);
++	while (!out.basePath.empty() && out.basePath.back() == '/') out.basePath.pop_back();
++	if (authority.empty()) return out;
++	if (authority[0] == '[') {
++		size_t rb = authority.find(']');
++		if (rb == std::string::npos) return out;
++		out.host = authority.substr(1, rb - 1);
++		if (rb + 1 < authority.size() && authority[rb + 1] == ':') {
++			out.port = std::atoi(authority.substr(rb + 2).c_str());
++		}
++	} else {
++		size_t cp = authority.rfind(':');
++		if (cp != std::string::npos) {
++			out.host = authority.substr(0, cp);
++			out.port = std::atoi(authority.substr(cp + 1).c_str());
++		} else {
++			out.host = authority;
++		}
++	}
++	if (out.port <= 0 || out.port > 65535) return out;
++	out.valid = !out.host.empty();
++	return out;
++}
++
++std::string stripPortFromEndpoint(const std::string& ep, bool& isV6) {
++	isV6 = false;
++	if (ep.empty()) return "";
++	size_t slash = ep.find('/');
++	if (slash != std::string::npos) {
++		std::string ip = ep.substr(0, slash);
++		isV6 = (ip.find(':') != std::string::npos);
++		return ip;
++	}
++	if (ep[0] == '[') {
++		size_t rb = ep.find(']');
++		if (rb != std::string::npos) {
++			isV6 = true;
++			return ep.substr(1, rb - 1);
++		}
++	}
++	size_t firstColon = ep.find(':');
++	size_t lastColon = ep.rfind(':');
++	if (firstColon != std::string::npos && firstColon != lastColon) {
++		isV6 = true;
++		return ep;
++	}
++	if (lastColon != std::string::npos) {
++		return ep.substr(0, lastColon);
++	}
++	return ep;
++}
++
++double percentile(std::vector<double>& v, double p) {
++	if (v.empty()) return 0.0;
++	std::sort(v.begin(), v.end());
++	double idx = p * static_cast<double>(v.size() - 1);
++	size_t lo = static_cast<size_t>(std::floor(idx));
++	size_t hi = std::min(v.size() - 1, lo + 1);
++	double frac = idx - static_cast<double>(lo);
++	return v[lo] * (1.0 - frac) + v[hi] * frac;
++}
++
++// ---------------------------------------------------------------------------
++// Exact 5-tuple software QoS blocking simulator (10 x 100ms sliding window)
++// ---------------------------------------------------------------------------
++class QoSSimulator {
++  public:
++	struct Config {
++		bool enabled = false;
++		double blockMbps = 0.0;
++		double blockedDropRate = 0.80;
++		double cooldownSec = 60.0;
++		double baseLossRate = 0.0;
++		double extraOwdMs = 0.0;
++		uint32_t seed = 0x48595A54U;
++	};
++
++	struct TupleStat {
++		std::string key;
++		uint64_t txPackets = 0;
++		uint64_t txBytes = 0;
++		uint64_t passedPackets = 0;
++		uint64_t droppedBlocked = 0;
++		uint64_t droppedBase = 0;
++		double maxMbps = 0.0;
++		uint64_t tripCount = 0;
++		std::array<uint64_t, 10> buckets{};
++		int64_t lastBucket = -1;
++		bool blocked = false;
++		double blockedUntil = 0.0;
++	};
++
++	QoSSimulator() : _rng(0x48595A54U), _dist(0.0, 1.0) {}
++
++	void configure(const Config& cfg) {
++		std::lock_guard<std::mutex> lk(_mu);
++		_cfg = cfg;
++		_rng.seed(cfg.seed);
++	}
++
++	void reset() {
++		std::lock_guard<std::mutex> lk(_mu);
++		_tuples.clear();
++		_totalTx = 0;
++		_totalPassed = 0;
++		_totalDroppedBlocked = 0;
++		_totalDroppedBase = 0;
++	}
++
++	bool enabled() const {
++		std::lock_guard<std::mutex> lk(_mu);
++		return _cfg.enabled;
++	}
++
++	double extraOwdMs() const {
++		std::lock_guard<std::mutex> lk(_mu);
++		return _cfg.extraOwdMs;
++	}
++
++	bool allowPacket(const std::string& ftKey, size_t byteLen, double tsSec, bool* wasBlocked = nullptr) {
++		std::lock_guard<std::mutex> lk(_mu);
++		if (wasBlocked) *wasBlocked = false;
++		if (!_cfg.enabled) return true;
++
++		auto& st = _tuples[ftKey];
++		if (st.key.empty()) st.key = ftKey;
++		st.txPackets++;
++		st.txBytes += byteLen;
++		_totalTx++;
++
++		if (st.blocked && tsSec >= st.blockedUntil) {
++			st.blocked = false;
++		}
++
++		// 10 x 100ms sliding window (1.0s offered rate)
++		const int64_t bIdx = static_cast<int64_t>(tsSec / 0.100);
++		if (st.lastBucket < 0) {
++			st.buckets.fill(0);
++			st.lastBucket = bIdx;
++		} else if (bIdx > st.lastBucket) {
++			int64_t delta = bIdx - st.lastBucket;
++			if (delta >= 10) {
++				st.buckets.fill(0);
++			} else {
++				for (int64_t i = 1; i <= delta; ++i) {
++					st.buckets[static_cast<size_t>((st.lastBucket + i) % 10)] = 0;
++				}
++			}
++			st.lastBucket = bIdx;
++		}
++		st.buckets[static_cast<size_t>(bIdx % 10)] += byteLen;
++		uint64_t winBytes = 0;
++		for (uint64_t b : st.buckets) winBytes += b;
++		double rateMbps = (static_cast<double>(winBytes) * 8.0) / 1e6;
++		if (rateMbps > st.maxMbps) st.maxMbps = rateMbps;
++
++		if (_cfg.blockMbps > 0.0) {
++			if (rateMbps > _cfg.blockMbps) {
++				if (!st.blocked) {
++					st.blocked = true;
++					st.blockedUntil = tsSec + _cfg.cooldownSec;
++					st.tripCount++;
++				} else {
++					st.blockedUntil = tsSec + _cfg.cooldownSec;
++				}
++			} else if (st.blocked) {
++				// Punitive renewal while blocked
++				st.blockedUntil = tsSec + _cfg.cooldownSec;
++			}
++		}
++
++		if (st.blocked) {
++			if (wasBlocked) *wasBlocked = true;
++			if (_dist(_rng) < _cfg.blockedDropRate) {
++				st.droppedBlocked++;
++				_totalDroppedBlocked++;
++				return false;
++			}
++		}
++
++		if (_cfg.baseLossRate > 0.0 && _dist(_rng) < _cfg.baseLossRate) {
++			st.droppedBase++;
++			_totalDroppedBase++;
++			return false;
++		}
++
++		st.passedPackets++;
++		_totalPassed++;
++		return true;
++	}
++
++	struct Summary {
++		uint64_t txPackets = 0;
++		uint64_t passedPackets = 0;
++		uint64_t droppedBlocked = 0;
++		uint64_t droppedBase = 0;
++		uint64_t trips = 0;
++		double maxTupleMbps = 0.0;
++		size_t tupleCount = 0;
++	};
++
++	Summary summary() const {
++		std::lock_guard<std::mutex> lk(_mu);
++		Summary s;
++		s.txPackets = _totalTx;
++		s.passedPackets = _totalPassed;
++		s.droppedBlocked = _totalDroppedBlocked;
++		s.droppedBase = _totalDroppedBase;
++		s.tupleCount = _tuples.size();
++		for (const auto& kv : _tuples) {
++			s.trips += kv.second.tripCount;
++			if (kv.second.maxMbps > s.maxTupleMbps) s.maxTupleMbps = kv.second.maxMbps;
++		}
++		return s;
++	}
++
++  private:
++	mutable std::mutex _mu;
++	Config _cfg;
++	std::mt19937 _rng;
++	std::uniform_real_distribution<double> _dist;
++	std::unordered_map<std::string, TupleStat> _tuples;
++	uint64_t _totalTx = 0;
++	uint64_t _totalPassed = 0;
++	uint64_t _totalDroppedBlocked = 0;
++	uint64_t _totalDroppedBase = 0;
++};
++
++// ---------------------------------------------------------------------------
++// Pool socket wrapper
++// ---------------------------------------------------------------------------
++struct PoolSocket {
++	SocketFd fd = kInvalidSocket;
++	uint16_t port = 0;
++	std::string localIp = "0.0.0.0";
++	void* pacer = nullptr; // hn_pacer_t*
++	bool retiring = false;
++	double retireAtSec = 0.0;
++	double createdAtSec = 0.0;
++	double rttMs = 0.0;
++	uint64_t txPackets = 0;
++	uint64_t txBytes = 0;
++	uint64_t rxPackets = 0;
++	uint64_t windowTx = 0;
++	uint64_t windowRxAck = 0;
++	uint64_t windowDrops = 0;
++	double deficit = 0.0;
++	bool degraded = false;
++};
++
++struct TxItem {
++	struct sockaddr_storage dst;
++	std::string peerKey;
++	std::vector<uint8_t> vl1;
++	bool inputFast = false;
++};
++
++struct DelayedRxItem {
++	int64_t deliverAtNs = 0;
++	struct sockaddr_storage from;
++	std::vector<uint8_t> data;
++	uint16_t localPort = 0;
++	bool operator>(const DelayedRxItem& o) const { return deliverAtNs > o.deliverAtNs; }
++};
++
++struct StripeBuffer {
++	uint32_t stripeId = 0;
++	int k = 0;
++	int m = 0;
++	int pktLen = 0;
++	bool decoded = false;
++	double lastTouchSec = 0.0;
++	std::array<bool, HN_MAX_K> dataPresent{};
++	std::array<bool, HN_MAX_M> parityPresent{};
++	std::array<std::vector<uint8_t>, HN_MAX_K> dataShards;
++	std::array<std::vector<uint8_t>, HN_MAX_M> parityShards;
++};
++
++struct PeerState {
++	std::string key;
++	struct sockaddr_storage primaryAddr{};
++	std::vector<uint16_t> poolPorts;
++	bool loomixActive = false;
++	double lastCapHelloSec = -100.0;
++	double lastHeardSec = 0.0;
++	double lastStatsAckSentSec = 0.0;
++	double lastProbeSentSec = 0.0;
++	double rttMs = 20.0;
++
++	// TX tracking
++	uint32_t nextSeq = 1;
++	uint32_t nextStripeId = 1;
++	std::vector<std::vector<uint8_t>> pendingStripe;
++	size_t pendingMaxShardLen = 0;
++	uint64_t txDataPkts = 0;
++	uint64_t txParityPkts = 0;
++	uint64_t txBytes = 0;
++	uint64_t txWinBytes = 0;
++	uint64_t txWinPkts = 0;
++	double txWinStartSec = 0.0;
++	double lastOfferedMbps = 0.0;
++
++	// RX tracking & dedup
++	uint64_t rxDataPkts = 0;
++	uint64_t rxParityPkts = 0;
++	uint64_t rxRecoveredPkts = 0;
++	uint64_t rxDedupDropped = 0;
++	uint64_t rxWinBytes = 0;
++	uint64_t rxWinPkts = 0;
++	uint64_t rxWinLost = 0;
++	double rxWinStartSec = 0.0;
++	bool hasMaxSeq = false;
++	uint32_t maxSeq = 0;
++	std::array<uint32_t, 1024> seenSeqRing{};
++
++	// Stripe collector
++	std::map<uint32_t, StripeBuffer> stripes;
++
++	bool checkAndMarkSeen(uint32_t seq) {
++		uint32_t slot = seq & 1023U;
++		if (seenSeqRing[slot] == seq && seq != 0) return true;
++		seenSeqRing[slot] = seq;
++		return false;
++	}
++};
++
++// Encode/decode compact pool port list payload for CAP_HELLO / CAP_ACK
++std::vector<uint8_t> encodePortsPayload(const std::vector<uint16_t>& ports) {
++	size_t n = std::min<size_t>(ports.size(), 32);
++	std::vector<uint8_t> out;
++	out.reserve(1 + n * 2);
++	out.push_back(static_cast<uint8_t>(n));
++	for (size_t i = 0; i < n; ++i) {
++		out.push_back(static_cast<uint8_t>((ports[i] >> 8) & 0xFF));
++		out.push_back(static_cast<uint8_t>(ports[i] & 0xFF));
++	}
++	return out;
++}
++
++std::vector<uint16_t> decodePortsPayload(const uint8_t* data, size_t len) {
++	std::vector<uint16_t> out;
++	if (!data || len < 1) return out;
++	size_t n = data[0];
++	if (n > 32) n = 32;
++	if (1 + n * 2 > len) n = (len - 1) / 2;
++	out.reserve(n);
++	for (size_t i = 0; i < n; ++i) {
++		uint16_t p = rd16(data + 1 + i * 2);
++		if (p > 0) out.push_back(p);
++	}
++	return out;
++}
++
++// Encode/decode 16-byte STATS_ACK payload:
++// [delivery_kbps: u32][loss_x10000: u16][owd_us: u32][rx_pkts: u32][reserved: u16]
++std::vector<uint8_t> encodeStatsAckPayload(double deliveryMbps, double lossRate, double owdMs, uint32_t rxPkts) {
++	std::vector<uint8_t> out(16, 0);
++	uint32_t kbps = static_cast<uint32_t>(std::max(0.0, std::min(10000000.0, deliveryMbps * 1000.0)));
++	uint16_t lossFp = static_cast<uint16_t>(std::max(0.0, std::min(10000.0, lossRate * 10000.0)));
++	uint32_t owdUs = static_cast<uint32_t>(std::max(0.0, std::min(5000000.0, owdMs * 1000.0)));
++	wr32(&out[0], kbps);
++	wr16(&out[4], lossFp);
++	wr32(&out[6], owdUs);
++	wr32(&out[10], rxPkts);
++	return out;
++}
++
++bool decodeStatsAckPayload(const uint8_t* data, size_t len, double& deliveryMbps, double& lossRate, double& owdMs, uint32_t& rxPkts) {
++	if (!data || len < 14) return false;
++	deliveryMbps = static_cast<double>(rd32(data + 0)) / 1000.0;
++	lossRate = static_cast<double>(rd16(data + 4)) / 10000.0;
++	owdMs = static_cast<double>(rd32(data + 6)) / 1000.0;
++	rxPkts = rd32(data + 10);
++	return true;
++}
++
++// Compute parity count m for given k and FEC redundancy level
++int parityForK(int k, int fecLevel) {
++	if (fecLevel <= 0 || k <= 0) return 0;
++	double r = hn_bw_fec_redundancy(fecLevel);
++	int m = static_cast<int>(std::ceil(static_cast<double>(k) * r));
++	if (m < 1) m = 1;
++	if (m > HN_MAX_M) m = HN_MAX_M;
++	return m;
++}
++
++} // anonymous namespace
++
++// ---------------------------------------------------------------------------
++// Wire format helpers (public)
++// ---------------------------------------------------------------------------
++
++void getLmxtKeystream48(uint8_t out[LMXT_MASK_LEN]) {
++	// Deterministic 48-byte stream XOR mask generated via splitmix64
++	uint64_t s = 0x48595A5431313632ULL;
++	for (size_t i = 0; i < LMXT_MASK_LEN; i += 8) {
++		s += 0x9E3779B97F4A7C15ULL;
++		uint64_t z = s;
++		z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
++		z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
++		z = z ^ (z >> 31);
++		for (int b = 0; b < 8 && (i + b) < LMXT_MASK_LEN; ++b) {
++			out[i + b] = static_cast<uint8_t>((z >> (b * 8)) & 0xFF);
++		}
++	}
++}
++
++size_t packLmxtPacket(const LmxtHeader& hdr, const uint8_t* payload, size_t payloadLen, uint8_t* outBuf, size_t outCap) {
++	if (!outBuf || outCap < LMXT_HEADER_LEN + payloadLen || payloadLen > 65535) return 0;
++	std::memcpy(outBuf, LMXT_MAGIC, 4);
++	outBuf[4] = hdr.ver;
++	outBuf[5] = hdr.flags;
++	wr32(outBuf + 6, hdr.stripeId);
++	outBuf[10] = hdr.shardIdx;
++	outBuf[11] = hdr.k;
++	outBuf[12] = hdr.m;
++	outBuf[13] = hdr.reserved;
++	wr16(outBuf + 14, static_cast<uint16_t>(payloadLen));
++	wr32(outBuf + 16, hdr.seq);
++	wr32(outBuf + 20, hdr.tsUs);
++	if (payload && payloadLen > 0) {
++		std::memcpy(outBuf + LMXT_HEADER_LEN, payload, payloadLen);
++	}
++	uint8_t ks[LMXT_MASK_LEN];
++	getLmxtKeystream48(ks);
++	size_t total = LMXT_HEADER_LEN + payloadLen;
++	int maskBytes = static_cast<int>(std::min<size_t>(total - 4, LMXT_MASK_LEN));
++	hn_xor_mask_48(outBuf + 4, maskBytes, ks);
++	return total;
++}
++
++bool unpackLmxtPacket(const uint8_t* buf, size_t len, LmxtHeader& outHdr, const uint8_t*& outPayload) {
++	if (!buf || len < LMXT_HEADER_LEN) return false;
++	if (std::memcmp(buf, LMXT_MAGIC, 4) != 0) return false;
++
++	uint8_t hdrScratch[LMXT_HEADER_LEN + LMXT_MASK_LEN];
++	size_t copyLen = std::min<size_t>(len - 4, LMXT_MASK_LEN);
++	std::memcpy(hdrScratch, buf + 4, copyLen);
++	uint8_t ks[LMXT_MASK_LEN];
++	getLmxtKeystream48(ks);
++	hn_xor_mask_48(hdrScratch, static_cast<int>(copyLen), ks);
++
++	outHdr.ver = hdrScratch[0];
++	if (outHdr.ver != LMXT_VERSION) return false;
++	outHdr.flags = hdrScratch[1];
++	outHdr.stripeId = rd32(hdrScratch + 2);
++	outHdr.shardIdx = hdrScratch[6];
++	outHdr.k = hdrScratch[7];
++	outHdr.m = hdrScratch[8];
++	outHdr.reserved = hdrScratch[9];
++	outHdr.payloadLen = rd16(hdrScratch + 10);
++	outHdr.seq = rd32(hdrScratch + 12);
++	outHdr.tsUs = rd32(hdrScratch + 16);
++
++	if (LMXT_HEADER_LEN + outHdr.payloadLen > len) return false;
++	// Note: caller uses unpackLmxtPacketCopy() when payload bytes 24..51 need unmasking
++	outPayload = buf + LMXT_HEADER_LEN;
++	return true;
++}
++
++// Safe full unmask helper into caller buffer
++static bool unpackLmxtPacketUnmask(const uint8_t* raw, size_t len, LmxtHeader& outHdr, std::vector<uint8_t>& outPayload) {
++	if (!raw || len < LMXT_HEADER_LEN) return false;
++	if (std::memcmp(raw, LMXT_MAGIC, 4) != 0) return false;
++
++	std::vector<uint8_t> tmp(raw, raw + len);
++	uint8_t ks[LMXT_MASK_LEN];
++	getLmxtKeystream48(ks);
++	int maskBytes = static_cast<int>(std::min<size_t>(tmp.size() - 4, LMXT_MASK_LEN));
++	hn_xor_mask_48(tmp.data() + 4, maskBytes, ks);
++
++	outHdr.ver = tmp[4];
++	if (outHdr.ver != LMXT_VERSION) return false;
++	outHdr.flags = tmp[5];
++	outHdr.stripeId = rd32(tmp.data() + 6);
++	outHdr.shardIdx = tmp[10];
++	outHdr.k = tmp[11];
++	outHdr.m = tmp[12];
++	outHdr.reserved = tmp[13];
++	outHdr.payloadLen = rd16(tmp.data() + 14);
++	outHdr.seq = rd32(tmp.data() + 16);
++	outHdr.tsUs = rd32(tmp.data() + 20);
++
++	if (LMXT_HEADER_LEN + outHdr.payloadLen > tmp.size()) return false;
++	outPayload.assign(tmp.begin() + LMXT_HEADER_LEN, tmp.begin() + LMXT_HEADER_LEN + outHdr.payloadLen);
++	return true;
++}
++
++// ---------------------------------------------------------------------------
++// Planet root auto-discovery (ZERO hardcoded IPs)
++// ---------------------------------------------------------------------------
++
++PlanetDiscovery extractPlanetRoots(const ZeroTier::World& planet,
++                                   const std::string& scheme,
++                                   int port,
++                                   const std::string& path,
++                                   const std::string& explicitUrl) {
++	PlanetDiscovery out;
++	if (!planet) {
++		out.valid = false;
++		out.error = "empty_planet_world";
++		return out;
++	}
++	out.valid = true;
++	out.worldId = planet.id();
++	out.timestamp = planet.timestamp();
++
++	std::unordered_set<std::string> seenEp;
++	std::unordered_set<std::string> seenSig;
++	if (!explicitUrl.empty()) {
++		out.signalingUrls.push_back(explicitUrl);
++		seenSig.insert(explicitUrl);
++	}
++
++	for (const auto& root : planet.roots()) {
++		PlanetRootInfo ri;
++		ri.address = root.identity.address().toInt();
++		ri.addressHex = toHex10(ri.address);
++
++		std::vector<std::pair<std::string, bool>> rootHosts; // (ip, isV6)
++		for (const auto& ep : root.stableEndpoints) {
++			char buf[64] = { 0 };
++			ep.toString(buf);
++			std::string epStr(buf);
++			if (epStr.empty()) continue;
++			ri.stableEndpoints.push_back(epStr);
++			if (seenEp.insert(epStr).second) {
++				out.stableEndpoints.push_back(epStr);
++			}
++			bool isV6 = false;
++			std::string ip = stripPortFromEndpoint(epStr, isV6);
++			if (!ip.empty()) {
++				ri.hosts.push_back(ip);
++				rootHosts.emplace_back(ip, isV6);
++			}
++		}
++
++		// Prefer IPv4 endpoints for derived signaling URLs; use IPv6 only when no IPv4 exists
++		bool hasV4 = false;
++		for (const auto& h : rootHosts) {
++			if (!h.second) { hasV4 = true; break; }
++		}
++		for (const auto& h : rootHosts) {
++			if (hasV4 && h.second) continue;
++			std::string url = formatSignalingUrl(scheme, h.first, port, path, h.second);
++			ri.signalingUrls.push_back(url);
++			if (explicitUrl.empty() && seenSig.insert(url).second) {
++				out.signalingUrls.push_back(url);
++			}
++		}
++
++		out.roots.push_back(std::move(ri));
++	}
++
++	return out;
++}
++
++PlanetDiscovery extractPlanetRootsFromFile(const std::string& planetPath,
++                                           const std::string& scheme,
++                                           int port,
++                                           const std::string& path,
++                                           const std::string& explicitUrl) {
++	PlanetDiscovery out;
++	std::ifstream ifs(planetPath, std::ios::binary);
++	if (!ifs) {
++		out.valid = false;
++		out.error = "failed_to_open_planet_file";
++		return out;
++	}
++	std::vector<uint8_t> raw((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
++	if (raw.empty() || raw.size() > ZT_WORLD_MAX_SERIALIZED_LENGTH) {
++		out.valid = false;
++		out.error = "invalid_planet_file_size";
++		return out;
++	}
++	try {
++		Buffer<ZT_WORLD_MAX_SERIALIZED_LENGTH> buf(raw.data(), static_cast<unsigned int>(raw.size()));
++		World w;
++		w.deserialize(buf);
++		return extractPlanetRoots(w, scheme, port, path, explicitUrl);
++	} catch (...) {
++		out.valid = false;
++		out.error = "planet_deserialize_failed";
++		return out;
++	}
++}
++
++// ---------------------------------------------------------------------------
++// LoomixTransport::Impl
++// ---------------------------------------------------------------------------
++
++struct LoomixTransport::Impl {
++	LoomixTransport* owner = nullptr;
++	mutable std::mutex cfgMu;
++	LoomixConfig cfg;
++
++	// Planet root info
++	mutable std::mutex planetMu;
++	PlanetDiscovery planetInfo;
++	std::unordered_set<std::string> planetIps;
++	std::unordered_set<std::string> planetEndpoints;
++
++	// Identity & wakeup callback
++	std::atomic<uint64_t> nodeId{ 0 };
++	mutable std::mutex idMu;
++	std::string ztIp;
++	std::function<void()> wakeCallback;
++
++	// Sockets
++	mutable std::mutex poolMu;
++	std::vector<PoolSocket*> activeSockets;
++	std::vector<PoolSocket*> warmSockets;
++	std::vector<PoolSocket*> retiringSockets;
++	std::atomic<uint64_t> rotationCount{ 0 };
++	std::atomic<bool> forceRotate{ false };
++	double lastRotationSec = 0.0;
++	size_t rrCursor = 0;
++
++	// Adaptive BW controller + aggregate pacer
++	mutable std::mutex bwMu;
++	hn_bw_ctrl_t bwCtrl{};
++	hn_bw_decision_t lastBwDecision{};
++	void* aggPacer = nullptr;
++
++	// Queues
++	std::mutex txMu;
++	std::deque<TxItem> txQueue;
++	std::mutex rxMu;
++	std::deque<InboundPacket> inboundQueue;
++
++	// Peers
++	mutable std::mutex peerMu;
++	std::unordered_map<std::string, std::shared_ptr<PeerState>> peers;
++
++	// Optional QoS simulator
++	QoSSimulator qos;
++	std::priority_queue<DelayedRxItem, std::vector<DelayedRxItem>, std::greater<DelayedRxItem>> delayQueue;
++
++	// Counters
++	std::atomic<uint64_t> txConsumedPkts{ 0 };
++	std::atomic<uint64_t> txBytesRaw{ 0 };
++	std::atomic<uint64_t> txBytesWire{ 0 };
++	std::atomic<uint64_t> txParityPkts{ 0 };
++	std::atomic<uint64_t> rxDeliveredPkts{ 0 };
++	std::atomic<uint64_t> rxRecoveredPkts{ 0 };
++	std::atomic<uint64_t> rxDedupPkts{ 0 };
++	std::atomic<uint64_t> planetRelayDroppedPkts{ 0 };
++	std::atomic<uint64_t> planetRelayDroppedBytes{ 0 };
++	std::atomic<uint64_t> planetPassedPkts{ 0 };
++	std::atomic<uint64_t> capHellosSent{ 0 };
++	std::atomic<uint64_t> capAcksSent{ 0 };
++	std::atomic<uint64_t> sigSuccessCount{ 0 };
++	std::atomic<uint64_t> sigFailCount{ 0 };
++	std::atomic<uint64_t> sigPeersDiscovered{ 0 };
++
++	// Threads
++	std::atomic<bool> stopFlag{ false };
++	std::thread ioThread;
++	std::thread sigThread;
++
++	// Helpers
++	LoomixConfig copyCfg() const {
++		std::lock_guard<std::mutex> lk(cfgMu);
++		return cfg;
++	}
++
++	PoolSocket* openPoolSocket(const LoomixConfig& c) {
++		ensureWsaInit();
++		SocketFd fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++		if (fd == kInvalidSocket) return nullptr;
++		setNonBlocking(fd);
++		setSocketBuf4MB(fd);
++
++		struct sockaddr_storage bindAddr = makeV4Addr(c.bindHost, 0);
++		if (bind(fd, reinterpret_cast<const struct sockaddr*>(&bindAddr), sizeof(struct sockaddr_in)) != 0) {
++			closeSocket(fd);
++			return nullptr;
++		}
++		struct sockaddr_in bound{};
++		SockLenT blen = sizeof(bound);
++		uint16_t port = 0;
++		if (getsockname(fd, reinterpret_cast<struct sockaddr*>(&bound), &blen) == 0) {
++			port = ntohs(bound.sin_port);
++		}
++		auto* ps = new PoolSocket();
++		ps->fd = fd;
++		ps->port = port;
++		ps->localIp = (c.bindHost.empty() || c.bindHost == "0.0.0.0") ? "0.0.0.0" : c.bindHost;
++		ps->pacer = hn_pacer_create(c.perTupleCapMbps, 4, 1280);
++		ps->createdAtSec = nowSec();
++		return ps;
++	}
++
++	void destroyPoolSocket(PoolSocket* ps) {
++		if (!ps) return;
++		if (ps->pacer) hn_pacer_destroy(ps->pacer);
++		closeSocket(ps->fd);
++		delete ps;
++	}
++
++	void initPool(const LoomixConfig& c) {
++		std::lock_guard<std::mutex> lk(poolMu);
++		for (int i = 0; i < c.kActive; ++i) {
++			PoolSocket* ps = openPoolSocket(c);
++			if (ps) activeSockets.push_back(ps);
++		}
++		for (int i = 0; i < c.sWarm; ++i) {
++			PoolSocket* ps = openPoolSocket(c);
++			if (ps) warmSockets.push_back(ps);
++		}
++		lastRotationSec = nowSec();
++	}
++
++	void closeAllSockets() {
++		std::lock_guard<std::mutex> lk(poolMu);
++		for (auto* ps : activeSockets) destroyPoolSocket(ps);
++		for (auto* ps : warmSockets) destroyPoolSocket(ps);
++		for (auto* ps : retiringSockets) destroyPoolSocket(ps);
++		activeSockets.clear();
++		warmSockets.clear();
++		retiringSockets.clear();
++	}
++
++	std::vector<uint16_t> getActivePortsLocked() const {
++		std::vector<uint16_t> out;
++		out.reserve(activeSockets.size());
++		for (const auto* ps : activeSockets) {
++			if (ps && ps->port > 0) out.push_back(ps->port);
++		}
++		return out;
++	}
++
++	std::vector<uint16_t> getActivePorts() const {
++		std::lock_guard<std::mutex> lk(poolMu);
++		return getActivePortsLocked();
++	}
++
++	void sendRawOnSocket(PoolSocket* ps, const struct sockaddr_storage& dst, const uint8_t* data, size_t len, bool isParity) {
++		if (!ps || ps->fd == kInvalidSocket || !data || len == 0) return;
++
++		if (qos.enabled()) {
++			std::string ft = fiveTupleKey(
++				(ps->localIp == "0.0.0.0") ? "127.0.0.1" : ps->localIp, ps->port,
++				ipToStr(&dst), addrPort(&dst));
++			bool allowed = qos.allowPacket(ft, len, nowSec());
++			if (!allowed) {
++				ps->windowDrops++;
++				ps->txPackets++;
++				ps->txBytes += len;
++				ps->windowTx++;
++				txBytesWire.fetch_add(len, std::memory_order_relaxed);
++				if (isParity) txParityPkts.fetch_add(1, std::memory_order_relaxed);
++				return;
++			}
++		}
++
++		if (ps->pacer) {
++			// Microsecond GCRA pacing strictly below perTupleCapMbps
++			hn_pacer_pace(ps->pacer, static_cast<int>(len));
++		}
++
++		int sent = sendto(ps->fd,
++		                  reinterpret_cast<const char*>(data),
++		                  static_cast<int>(len),
++		                  0,
++		                  reinterpret_cast<const struct sockaddr*>(&dst),
++		                  sizeof(struct sockaddr_in));
++		(void)sent;
++		ps->txPackets++;
++		ps->txBytes += len;
++		ps->windowTx++;
++		txBytesWire.fetch_add(len, std::memory_order_relaxed);
++		if (isParity) txParityPkts.fetch_add(1, std::memory_order_relaxed);
++	}
++
++	size_t pickNextSocketIdxLocked(size_t exclude = static_cast<size_t>(-1)) {
++		if (activeSockets.empty()) return 0;
++		size_t n = activeSockets.size();
++		if (n == 1) return 0;
++		for (size_t tries = 0; tries < n; ++tries) {
++			size_t idx = rrCursor % n;
++			rrCursor = (rrCursor + 1) % n;
++			if (idx != exclude) return idx;
++		}
++		return (exclude == 0) ? 1 : 0;
++	}
++
++	struct sockaddr_storage selectPeerDst(const std::shared_ptr<PeerState>& peer, size_t sockIdx) {
++		if (!peer->poolPorts.empty()) {
++			struct sockaddr_storage dst = peer->primaryAddr;
++			uint16_t p = peer->poolPorts[sockIdx % peer->poolPorts.size()];
++			reinterpret_cast<struct sockaddr_in*>(&dst)->sin_port = htons(p);
++			return dst;
++		}
++		return peer->primaryAddr;
++	}
++
++	void sendControlFrame(const std::shared_ptr<PeerState>& peer, uint8_t flags, const std::vector<uint8_t>& payload, uint32_t tsUs = 0, size_t sockIdxHint = 0) {
++		std::lock_guard<std::mutex> lk(poolMu);
++		if (activeSockets.empty()) return;
++		size_t idx = sockIdxHint % activeSockets.size();
++		PoolSocket* ps = activeSockets[idx];
++		LmxtHeader hdr;
++		hdr.flags = flags;
++		hdr.seq = peer->nextSeq++;
++		hdr.tsUs = (tsUs != 0) ? tsUs : nowTruncUs();
++		hdr.payloadLen = static_cast<uint16_t>(payload.size());
++		uint8_t buf[LMXT_MAX_PACKET_LEN];
++		size_t wireLen = packLmxtPacket(hdr, payload.data(), payload.size(), buf, sizeof(buf));
++		if (wireLen > 0) {
++			sendRawOnSocket(ps, selectPeerDst(peer, idx), buf, wireLen, false);
++		}
++	}
++
++	void flushStripeLocked(const std::shared_ptr<PeerState>& peer, const LoomixConfig& c) {
++		if (peer->pendingStripe.empty()) return;
++		int k = static_cast<int>(peer->pendingStripe.size());
++		if (k > HN_MAX_K) k = HN_MAX_K;
++
++		int fecLevel = c.fecLevel;
++		{
++			std::lock_guard<std::mutex> blk(bwMu);
++			if (fecLevel < 0) fecLevel = lastBwDecision.fec_level;
++		}
++		int m = parityForK(k, fecLevel);
++		uint32_t stripeId = peer->nextStripeId++;
++
++		size_t pktLen = peer->pendingMaxShardLen;
++		if (pktLen == 0) pktLen = 1;
++		// Keep padded shard <= LMXT_MAX_PACKET_LEN - LMXT_HEADER_LEN
++		size_t maxP = LMXT_MAX_PACKET_LEN - LMXT_HEADER_LEN;
++		if (pktLen > maxP) pktLen = maxP;
++
++		std::vector<uint8_t> srcFlat(static_cast<size_t>(k) * pktLen, 0);
++		std::vector<uint8_t> parFlat;
++		if (m > 0) {
++			parFlat.assign(static_cast<size_t>(m) * pktLen, 0);
++			for (int s = 0; s < k; ++s) {
++				size_t copyLen = std::min(peer->pendingStripe[s].size(), pktLen);
++				std::memcpy(srcFlat.data() + static_cast<size_t>(s) * pktLen,
++				            peer->pendingStripe[s].data(), copyLen);
++			}
++			hn_rs_encode(srcFlat.data(), k, m, static_cast<int>(pktLen), parFlat.data());
++		}
++
++		// Track last data socket index so parity goes on a DIFFERENT active tuple
++		size_t lastDataIdx = static_cast<size_t>(-1);
++		std::unordered_set<size_t> usedDataIndices;
++
++		uint8_t wireBuf[LMXT_MAX_PACKET_LEN];
++		for (int s = 0; s < k; ++s) {
++			size_t sIdx = pickNextSocketIdxLocked();
++			usedDataIndices.insert(sIdx);
++			lastDataIdx = sIdx;
++			PoolSocket* ps = activeSockets[sIdx];
++
++			LmxtHeader hdr;
++			hdr.flags = LMXT_FLAG_DATA;
++			hdr.stripeId = stripeId;
++			hdr.shardIdx = static_cast<uint8_t>(s);
++			hdr.k = static_cast<uint8_t>(k);
++			hdr.m = static_cast<uint8_t>(m);
++			hdr.seq = peer->nextSeq++;
++			hdr.tsUs = nowTruncUs();
++
++			const auto& framed = peer->pendingStripe[s];
++			size_t wireLen = packLmxtPacket(hdr, framed.data(), framed.size(), wireBuf, sizeof(wireBuf));
++			if (wireLen > 0) {
++				if (aggPacer) hn_pacer_pace(aggPacer, static_cast<int>(wireLen));
++				sendRawOnSocket(ps, selectPeerDst(peer, sIdx), wireBuf, wireLen, false);
++				peer->txDataPkts++;
++				peer->txBytes += wireLen;
++				peer->txWinBytes += wireLen;
++				peer->txWinPkts++;
++			}
++		}
++
++		// Emit parity shards on active tuples DISTINCT from the data shards when possible
++		for (int p = 0; p < m; ++p) {
++			size_t pIdx = pickNextSocketIdxLocked(lastDataIdx);
++			if (activeSockets.size() > usedDataIndices.size()) {
++				for (size_t tries = 0; tries < activeSockets.size(); ++tries) {
++					size_t cand = (pIdx + tries) % activeSockets.size();
++					if (usedDataIndices.find(cand) == usedDataIndices.end()) {
++						pIdx = cand;
++						break;
++					}
++				}
++			}
++			PoolSocket* ps = activeSockets[pIdx];
++
++			LmxtHeader hdr;
++			hdr.flags = LMXT_FLAG_PARITY;
++			hdr.stripeId = stripeId;
++			hdr.shardIdx = static_cast<uint8_t>(p);
++			hdr.k = static_cast<uint8_t>(k);
++			hdr.m = static_cast<uint8_t>(m);
++			hdr.seq = peer->nextSeq++;
++			hdr.tsUs = nowTruncUs();
++
++			size_t wireLen = packLmxtPacket(hdr, parFlat.data() + static_cast<size_t>(p) * pktLen, pktLen, wireBuf, sizeof(wireBuf));
++			if (wireLen > 0) {
++				if (aggPacer) hn_pacer_pace(aggPacer, static_cast<int>(wireLen));
++				sendRawOnSocket(ps, selectPeerDst(peer, pIdx), wireBuf, wireLen, true);
++				peer->txParityPkts++;
++				peer->txBytes += wireLen;
++				peer->txWinBytes += wireLen;
++				peer->txWinPkts++;
++			}
++		}
++
++		peer->pendingStripe.clear();
++		peer->pendingMaxShardLen = 0;
++	}
++
++	void emitVl1Packet(const TxItem& item, const LoomixConfig& c) {
++		std::shared_ptr<PeerState> peer;
++		{
++			std::lock_guard<std::mutex> lk(peerMu);
++			auto it = peers.find(item.peerKey);
++			if (it == peers.end()) return;
++			peer = it->second;
++		}
++		if (!peer->loomixActive) return;
++
++		if (item.vl1.size() + 2 > LMXT_MAX_PACKET_LEN - LMXT_HEADER_LEN) return;
++
++		// Frame: [orig_len_hi, orig_len_lo, raw_vl1_bytes...]
++		std::vector<uint8_t> framed(2 + item.vl1.size());
++		wr16(framed.data(), static_cast<uint16_t>(item.vl1.size()));
++		if (!item.vl1.empty()) {
++			std::memcpy(framed.data() + 2, item.vl1.data(), item.vl1.size());
++		}
++
++		if (item.inputFast) {
++			// Dual-send small packets across 2 distinct active tuples with the same seq
++			std::lock_guard<std::mutex> plk(poolMu);
++			if (activeSockets.empty()) return;
++			uint32_t seq = peer->nextSeq++;
++			uint32_t stripeId = peer->nextStripeId++;
++			size_t idx1 = pickNextSocketIdxLocked();
++			size_t idx2 = (activeSockets.size() > 1) ? pickNextSocketIdxLocked(idx1) : idx1;
++
++			uint8_t wireBuf[LMXT_MAX_PACKET_LEN];
++			LmxtHeader hdr;
++			hdr.flags = LMXT_FLAG_DATA | LMXT_FLAG_INPUT_FAST;
++			hdr.stripeId = stripeId;
++			hdr.shardIdx = 0;
++			hdr.k = 1;
++			hdr.m = 0;
++			hdr.seq = seq;
++			hdr.tsUs = nowTruncUs();
++			size_t wireLen = packLmxtPacket(hdr, framed.data(), framed.size(), wireBuf, sizeof(wireBuf));
++			if (wireLen > 0) {
++				sendRawOnSocket(activeSockets[idx1], selectPeerDst(peer, idx1), wireBuf, wireLen, false);
++				if (idx2 != idx1) {
++					sendRawOnSocket(activeSockets[idx2], selectPeerDst(peer, idx2), wireBuf, wireLen, false);
++				}
++				peer->txDataPkts++;
++				peer->txBytes += wireLen;
++				peer->txWinBytes += wireLen;
++				peer->txWinPkts++;
++			}
++			return;
++		}
++
++		// Accumulate into FEC stripe (k=8 for balanced latency/efficiency)
++		std::lock_guard<std::mutex> plk(poolMu);
++		if (activeSockets.empty()) return;
++		peer->pendingStripe.push_back(std::move(framed));
++		if (peer->pendingStripe.back().size() > peer->pendingMaxShardLen) {
++			peer->pendingMaxShardLen = peer->pendingStripe.back().size();
++		}
++		int targetK = 8;
++		if (peer->pendingStripe.size() >= static_cast<size_t>(targetK)) {
++			flushStripeLocked(peer, c);
++		}
++	}
++
++	void pushInbound(const struct sockaddr_storage& from, const uint8_t* vl1, size_t len) {
++		if (!vl1 || len == 0) return;
++		InboundPacket pkt;
++		pkt.from = from;
++		pkt.data.assign(vl1, vl1 + len);
++		std::function<void()> cb;
++		{
++			std::lock_guard<std::mutex> lk(rxMu);
++			if (inboundQueue.size() < 4096) {
++				inboundQueue.push_back(std::move(pkt));
++				rxDeliveredPkts.fetch_add(1, std::memory_order_relaxed);
++			}
++		}
++		{
++			std::lock_guard<std::mutex> lk(idMu);
++			cb = wakeCallback;
++		}
++		if (cb) cb();
++	}
++
++	void deliverFramedShard(const struct sockaddr_storage& from, const uint8_t* framed, size_t len) {
++		if (!framed || len < 2) return;
++		uint16_t origLen = rd16(framed);
++		if (origLen > 0 && static_cast<size_t>(origLen) + 2 <= len) {
++			pushInbound(from, framed + 2, origLen);
++		}
++	}
++
++	void tryDecodeStripe(const std::shared_ptr<PeerState>& peer, StripeBuffer& sb) {
++		if (sb.decoded || sb.k <= 0 || sb.m <= 0 || sb.pktLen <= 0) return;
++		int presentData = 0;
++		for (int i = 0; i < sb.k; ++i) {
++			if (sb.dataPresent[i]) presentData++;
++		}
++		if (presentData >= sb.k) {
++			sb.decoded = true;
++			return;
++		}
++		int presentPar = 0;
++		for (int i = 0; i < sb.m; ++i) {
++			if (sb.parityPresent[i]) presentPar++;
++		}
++		if (presentData + presentPar < sb.k) return;
++
++		std::vector<uint8_t> srcFlat(static_cast<size_t>(sb.k) * sb.pktLen, 0);
++		std::vector<uint8_t> srcPres(static_cast<size_t>(sb.k), 0);
++		std::vector<uint8_t> parFlat(static_cast<size_t>(sb.m) * sb.pktLen, 0);
++		std::vector<uint8_t> parPres(static_cast<size_t>(sb.m), 0);
++
++		for (int i = 0; i < sb.k; ++i) {
++			if (sb.dataPresent[i]) {
++				srcPres[i] = 1;
++				size_t copyLen = std::min<size_t>(sb.dataShards[i].size(), static_cast<size_t>(sb.pktLen));
++				std::memcpy(srcFlat.data() + static_cast<size_t>(i) * sb.pktLen,
++				            sb.dataShards[i].data(), copyLen);
++			}
++		}
++		for (int i = 0; i < sb.m; ++i) {
++			if (sb.parityPresent[i]) {
++				parPres[i] = 1;
++				size_t copyLen = std::min<size_t>(sb.parityShards[i].size(), static_cast<size_t>(sb.pktLen));
++				std::memcpy(parFlat.data() + static_cast<size_t>(i) * sb.pktLen,
++				            sb.parityShards[i].data(), copyLen);
++			}
++		}
++
++		int recovered = hn_rs_decode(srcFlat.data(), srcPres.data(), parFlat.data(), parPres.data(),
++		                             sb.k, sb.m, sb.pktLen);
++		if (recovered > 0) {
++			sb.decoded = true;
++			peer->rxRecoveredPkts += static_cast<uint64_t>(recovered);
++			rxRecoveredPkts.fetch_add(static_cast<uint64_t>(recovered), std::memory_order_relaxed);
++			for (int i = 0; i < sb.k; ++i) {
++				if (!sb.dataPresent[i]) {
++					deliverFramedShard(peer->primaryAddr,
++					                   srcFlat.data() + static_cast<size_t>(i) * sb.pktLen,
++					                   static_cast<size_t>(sb.pktLen));
++				}
++			}
++		}
++	}
++
++	void handleIncomingRaw(const struct sockaddr_storage& from, const uint8_t* raw, size_t len, uint16_t localPort) {
++		double tNow = nowSec();
++		LmxtHeader hdr;
++		std::vector<uint8_t> payload;
++		if (!unpackLmxtPacketUnmask(raw, len, hdr, payload)) {
++			// Non-LMXT packet: ignore silently (ZeroTier main socket handles raw VL1)
++			return;
++		}
++
++		// Peer keyed by IP (multi-5-tuple packets arrive from peer's various pool ports)
++		std::string ip = ipToStr(&from);
++		if (ip.empty()) return;
++
++		std::shared_ptr<PeerState> peer;
++		{
++			std::lock_guard<std::mutex> lk(peerMu);
++			auto it = peers.find(ip);
++			if (it == peers.end()) {
++				peer = std::make_shared<PeerState>();
++				peer->key = ip;
++				peer->primaryAddr = from;
++				peer->rxWinStartSec = tNow;
++				peer->txWinStartSec = tNow;
++				peers[ip] = peer;
++			} else {
++				peer = it->second;
++			}
++			peer->lastHeardSec = tNow;
++		}
++
++		// Update socket RX stats
++		{
++			std::lock_guard<std::mutex> lk(poolMu);
++			for (auto* ps : activeSockets) {
++				if (ps->port == localPort) {
++					ps->rxPackets++;
++					break;
++				}
++			}
++		}
++
++		if (hdr.flags & LMXT_FLAG_CAP_HELLO) {
++			auto pports = decodePortsPayload(payload.data(), payload.size());
++			if (!pports.empty()) peer->poolPorts = pports;
++			peer->loomixActive = true;
++			auto myPorts = encodePortsPayload(getActivePorts());
++			sendControlFrame(peer, LMXT_FLAG_CAP_ACK, myPorts);
++			capAcksSent.fetch_add(1, std::memory_order_relaxed);
++			return;
++		}
++
++		if (hdr.flags & LMXT_FLAG_CAP_ACK) {
++			auto pports = decodePortsPayload(payload.data(), payload.size());
++			if (!pports.empty()) peer->poolPorts = pports;
++			peer->loomixActive = true;
++			return;
++		}
++
++		if (hdr.flags & LMXT_FLAG_PROBE) {
++			peer->loomixActive = true;
++			sendControlFrame(peer, LMXT_FLAG_PONG, {}, hdr.tsUs);
++			return;
++		}
++
++		if (hdr.flags & LMXT_FLAG_PONG) {
++			peer->loomixActive = true;
++			uint32_t diffUs = nowTruncUs() - hdr.tsUs;
++			double rttMs = static_cast<double>(diffUs) * 1e-3;
++			if (rttMs >= 0.0 && rttMs < 5000.0) {
++				peer->rttMs = 0.7 * peer->rttMs + 0.3 * rttMs;
++				std::lock_guard<std::mutex> lk(poolMu);
++				for (auto* ps : activeSockets) {
++					if (ps->port == localPort) {
++						ps->rttMs = (ps->rttMs <= 0.0) ? rttMs : (0.7 * ps->rttMs + 0.3 * rttMs);
++						break;
++					}
++				}
++			}
++			return;
++		}
++
++		if (hdr.flags & LMXT_FLAG_STATS_ACK) {
++			double deliv = 0.0, loss = 0.0, owd = 0.0;
++			uint32_t rxP = 0;
++			if (decodeStatsAckPayload(payload.data(), payload.size(), deliv, loss, owd, rxP)) {
++				auto c = copyCfg();
++				double corrRatio = 0.0;
++				{
++					std::lock_guard<std::mutex> lk(poolMu);
++					size_t deg = 0;
++					for (const auto* ps : activeSockets) {
++						if (ps->degraded) deg++;
++					}
++					if (!activeSockets.empty()) {
++						corrRatio = static_cast<double>(deg) / static_cast<double>(activeSockets.size());
++					}
++				}
++				double offered = peer->lastOfferedMbps;
++				std::lock_guard<std::mutex> blk(bwMu);
++				double load = (bwCtrl.c_est_mbps > 0.1) ? (offered / bwCtrl.c_est_mbps) : 1.0;
++				hn_bw_update(&bwCtrl, deliv, offered, owd, loss, load, corrRatio, c.fecLevel, tNow, &lastBwDecision);
++				if (aggPacer) {
++					hn_pacer_set_rate(aggPacer, lastBwDecision.wire_budget_mbps);
++				}
++			}
++			return;
++		}
++
++		// Any valid DATA/PARITY packet also confirms LMXT capability
++		peer->loomixActive = true;
++
++		// INPUT_FAST dedup
++		if (hdr.flags & LMXT_FLAG_INPUT_FAST) {
++			if (peer->checkAndMarkSeen(hdr.seq)) {
++				peer->rxDedupDropped++;
++				rxDedupPkts.fetch_add(1, std::memory_order_relaxed);
++				return;
++			}
++		}
++
++		// Track sequence gap loss
++		if (!peer->hasMaxSeq) {
++			peer->hasMaxSeq = true;
++			peer->maxSeq = hdr.seq;
++		} else {
++			int32_t diff = static_cast<int32_t>(hdr.seq - peer->maxSeq);
++			if (diff > 0) {
++				if (diff > 1 && diff < 256) {
++					peer->rxWinLost += static_cast<uint64_t>(diff - 1);
++				}
++				peer->maxSeq = hdr.seq;
++			}
++		}
++		peer->rxWinBytes += len;
++		peer->rxWinPkts++;
++
++		if (hdr.flags & LMXT_FLAG_DATA) {
++			peer->rxDataPkts++;
++			// Deliver immediately with zero head-of-line blocking
++			deliverFramedShard(from, payload.data(), payload.size());
++
++			if (hdr.m > 0 && hdr.k > 0 && hdr.k <= HN_MAX_K && hdr.m <= HN_MAX_M && hdr.shardIdx < hdr.k) {
++				auto& sb = peer->stripes[hdr.stripeId];
++				sb.stripeId = hdr.stripeId;
++				sb.k = hdr.k;
++				sb.m = hdr.m;
++				sb.lastTouchSec = tNow;
++				sb.dataPresent[hdr.shardIdx] = true;
++				sb.dataShards[hdr.shardIdx] = payload;
++				if (static_cast<int>(payload.size()) > sb.pktLen) {
++					sb.pktLen = static_cast<int>(payload.size());
++				}
++				tryDecodeStripe(peer, sb);
++			}
++		} else if (hdr.flags & LMXT_FLAG_PARITY) {
++			peer->rxParityPkts++;
++			if (hdr.m > 0 && hdr.k > 0 && hdr.k <= HN_MAX_K && hdr.m <= HN_MAX_M && hdr.shardIdx < hdr.m) {
++				auto& sb = peer->stripes[hdr.stripeId];
++				sb.stripeId = hdr.stripeId;
++				sb.k = hdr.k;
++				sb.m = hdr.m;
++				sb.lastTouchSec = tNow;
++				sb.parityPresent[hdr.shardIdx] = true;
++				sb.parityShards[hdr.shardIdx] = payload;
++				sb.pktLen = static_cast<int>(payload.size());
++				tryDecodeStripe(peer, sb);
++			}
++		}
++
++		// Bound stripe buffer memory
++		if (peer->stripes.size() > 64) {
++			auto it = peer->stripes.begin();
++			while (peer->stripes.size() > 32 && it != peer->stripes.end()) {
++				it = peer->stripes.erase(it);
++			}
++		}
++
++		// Emit periodic STATS_ACK every 200ms
++		if (tNow - peer->lastStatsAckSentSec >= 0.20) {
++			double dt = std::max(0.05, tNow - peer->rxWinStartSec);
++			double delivMbps = (static_cast<double>(peer->rxWinBytes) * 8.0) / (dt * 1e6);
++			double totalExp = static_cast<double>(peer->rxWinPkts + peer->rxWinLost);
++			double lossRate = (totalExp > 0.0) ? (static_cast<double>(peer->rxWinLost) / totalExp) : 0.0;
++			double owdMs = std::max(0.5, peer->rttMs * 0.5);
++			auto ackPayload = encodeStatsAckPayload(delivMbps, lossRate, owdMs, static_cast<uint32_t>(peer->rxWinPkts));
++			sendControlFrame(peer, LMXT_FLAG_STATS_ACK, ackPayload);
++			peer->lastStatsAckSentSec = tNow;
++			peer->rxWinStartSec = tNow;
++			peer->rxWinBytes = 0;
++			peer->rxWinPkts = 0;
++			peer->rxWinLost = 0;
++		}
++	}
++
++	void performRotation(const LoomixConfig& c, double tNow) {
++		std::lock_guard<std::mutex> lk(poolMu);
++		if (activeSockets.empty()) return;
++
++		// Promote a warm socket (or allocate fresh) to replace the oldest active socket
++		PoolSocket* promoted = nullptr;
++		if (!warmSockets.empty()) {
++			promoted = warmSockets.front();
++			warmSockets.erase(warmSockets.begin());
++		} else {
++			promoted = openPoolSocket(c);
++		}
++		if (!promoted) return;
++
++		// Retire oldest socket with 1.5s drain grace period (Make-Before-Break)
++		size_t victimIdx = 0;
++		double oldest = activeSockets[0]->createdAtSec;
++		for (size_t i = 1; i < activeSockets.size(); ++i) {
++			if (activeSockets[i]->createdAtSec < oldest) {
++				oldest = activeSockets[i]->createdAtSec;
++				victimIdx = i;
++			}
++		}
++		PoolSocket* victim = activeSockets[victimIdx];
++		victim->retiring = true;
++		victim->retireAtSec = tNow + 1.5;
++		retiringSockets.push_back(victim);
++		activeSockets[victimIdx] = promoted;
++
++		// Refill warm spare pool
++		PoolSocket* freshWarm = openPoolSocket(c);
++		if (freshWarm) warmSockets.push_back(freshWarm);
++
++		lastRotationSec = tNow;
++		rotationCount.fetch_add(1, std::memory_order_relaxed);
++	}
++
++	void drainRetiringSockets(double tNow) {
++		std::lock_guard<std::mutex> lk(poolMu);
++		auto it = retiringSockets.begin();
++		while (it != retiringSockets.end()) {
++			if (tNow >= (*it)->retireAtSec) {
++				destroyPoolSocket(*it);
++				it = retiringSockets.erase(it);
++			} else {
++				++it;
++			}
++		}
++	}
++
++	void ioLoop() {
++		auto cfg0 = copyCfg();
++		initPool(cfg0);
++		{
++			std::lock_guard<std::mutex> blk(bwMu);
++			hn_bw_init(&bwCtrl, cfg0.initialRateMbps, cfg0.minRateMbps, cfg0.maxRateMbps,
++			           1.12, cfg0.perTupleCapMbps, 4, 20);
++			hn_bw_update(&bwCtrl, cfg0.initialRateMbps, cfg0.initialRateMbps, 10.0, 0.0,
++			             1.0, 0.0, cfg0.fecLevel, nowSec(), &lastBwDecision);
++			aggPacer = hn_pacer_create(cfg0.initialRateMbps, 8, 1280);
++		}
++
++		uint8_t rxBuf[LMXT_MAX_PACKET_LEN + 64];
++		double lastPeriodicSec = nowSec();
++#ifdef _WIN32
++		timeBeginPeriod(1);
++#endif
++
++		while (!stopFlag.load(std::memory_order_relaxed)) {
++			auto c = copyCfg();
++			double tNow = nowSec();
++
++			// 1. Drain delayed RX queue (when simRttMs > 0)
++			while (!delayQueue.empty() && nowNs() >= delayQueue.top().deliverAtNs) {
++				DelayedRxItem d = delayQueue.top();
++				delayQueue.pop();
++				handleIncomingRaw(d.from, d.data.data(), d.data.size(), d.localPort);
++			}
++
++			// 2. Poll sockets (0us if TX/delayed RX is already due, else <=500us)
++			fd_set rfds;
++			FD_ZERO(&rfds);
++			SocketFd maxFd = 0;
++			std::vector<std::pair<SocketFd, uint16_t>> polled;
++			{
++				std::lock_guard<std::mutex> lk(poolMu);
++				for (auto* ps : activeSockets) {
++					if (ps && ps->fd != kInvalidSocket) {
++						FD_SET(ps->fd, &rfds);
++						if (ps->fd > maxFd) maxFd = ps->fd;
++						polled.emplace_back(ps->fd, ps->port);
++					}
++				}
++				for (auto* ps : retiringSockets) {
++					if (ps && ps->fd != kInvalidSocket) {
++						FD_SET(ps->fd, &rfds);
++						if (ps->fd > maxFd) maxFd = ps->fd;
++						polled.emplace_back(ps->fd, ps->port);
++					}
++				}
++			}
++
++			bool hasTxPending = false;
++			{
++				std::lock_guard<std::mutex> lk(txMu);
++				hasTxPending = !txQueue.empty();
++			}
++			long waitUs = hasTxPending ? 0 : 250;
++			if (waitUs > 0 && !delayQueue.empty()) {
++				int64_t remNs = delayQueue.top().deliverAtNs - nowNs();
++				if (remNs <= 0) {
++					waitUs = 0;
++				} else {
++					long remUs = static_cast<long>(remNs / 1000);
++					if (remUs < waitUs) waitUs = remUs;
++				}
++			}
++
++			struct timeval tv;
++			tv.tv_sec = 0;
++			tv.tv_usec = waitUs;
++			int ready = polled.empty() ? 0 : select(static_cast<int>(maxFd + 1), &rfds, nullptr, nullptr, &tv);
++			if (ready > 0) {
++				double extraOwd = qos.extraOwdMs();
++				for (const auto& sp : polled) {
++					if (!FD_ISSET(sp.first, &rfds)) continue;
++					for (int burst = 0; burst < 256; ++burst) {
++						struct sockaddr_storage from{};
++						SockLenT flen = sizeof(from);
++						int n = recvfrom(sp.first,
++						                 reinterpret_cast<char*>(rxBuf),
++						                 sizeof(rxBuf),
++						                 0,
++						                 reinterpret_cast<struct sockaddr*>(&from),
++						                 &flen);
++						if (n <= 0) break;
++						if (extraOwd > 0.0) {
++							DelayedRxItem d;
++							d.deliverAtNs = nowNs() + static_cast<int64_t>(extraOwd * 1e6);
++							d.from = from;
++							d.data.assign(rxBuf, rxBuf + n);
++							d.localPort = sp.second;
++							delayQueue.push(std::move(d));
++						} else {
++							handleIncomingRaw(from, rxBuf, static_cast<size_t>(n), sp.second);
++						}
++					}
++				}
++			}
++
++			// 3. Drain TX queue
++			std::deque<TxItem> batch;
++			{
++				std::lock_guard<std::mutex> lk(txMu);
++				batch.swap(txQueue);
++			}
++			for (auto& item : batch) {
++				emitVl1Packet(item, c);
++			}
++
++			// 4. Periodic tasks (every 100ms): flush partial stripes, update offered rate, rotate sockets
++			if (tNow - lastPeriodicSec >= 0.10) {
++				lastPeriodicSec = tNow;
++				drainRetiringSockets(tNow);
++
++				// Flush partial stripes & update peer offered rate
++				{
++					std::vector<std::shared_ptr<PeerState>> peerList;
++					{
++						std::lock_guard<std::mutex> lk(peerMu);
++						for (auto& kv : peers) peerList.push_back(kv.second);
++					}
++					for (auto& p : peerList) {
++						if (!p->pendingStripe.empty()) {
++							std::lock_guard<std::mutex> plk(poolMu);
++							flushStripeLocked(p, c);
++						}
++						double dt = tNow - p->txWinStartSec;
++						if (dt >= 0.20) {
++							p->lastOfferedMbps = (static_cast<double>(p->txWinBytes) * 8.0) / (dt * 1e6);
++							p->txWinStartSec = tNow;
++							p->txWinBytes = 0;
++							p->txWinPkts = 0;
++						}
++					}
++				}
++
++				// Correlated loss guard vs proactive Make-Before-Break rotation
++				bool doRotate = forceRotate.exchange(false, std::memory_order_relaxed);
++				size_t degradedCount = 0;
++				size_t totalActive = 0;
++				{
++					std::lock_guard<std::mutex> lk(poolMu);
++					totalActive = activeSockets.size();
++					for (auto* ps : activeSockets) {
++						ps->degraded = (ps->windowTx >= 20 && static_cast<double>(ps->windowDrops) / static_cast<double>(ps->windowTx) > 0.25);
++						if (ps->degraded) degradedCount++;
++					}
++				}
++				double corrRatio = (totalActive > 0) ? (static_cast<double>(degradedCount) / static_cast<double>(totalActive)) : 0.0;
++				bool corrGuardActive = (corrRatio >= 0.50);
++
++				if (!doRotate && !corrGuardActive) {
++					if (degradedCount > 0) {
++						doRotate = true;
++					} else if (c.rotateIntervalSec > 0 && (tNow - lastRotationSec) >= static_cast<double>(c.rotateIntervalSec)) {
++						doRotate = true;
++					}
++				}
++				if (doRotate) {
++					performRotation(c, tNow);
++					// Reset window counters on rotated pool
++					std::lock_guard<std::mutex> lk(poolMu);
++					for (auto* ps : activeSockets) {
++						ps->windowTx = 0;
++						ps->windowDrops = 0;
++						ps->degraded = false;
++					}
++				}
++			}
++		}
++
++		{
++			std::lock_guard<std::mutex> blk(bwMu);
++			if (aggPacer) {
++				hn_pacer_destroy(aggPacer);
++				aggPacer = nullptr;
++			}
++		}
++#ifdef _WIN32
++		timeEndPeriod(1);
++#endif
++		closeAllSockets();
++	}
++
++	std::string resolveSignalingUrl(const LoomixConfig& c) const {
++		if (!c.signalingUrl.empty()) return c.signalingUrl;
++		std::lock_guard<std::mutex> lk(planetMu);
++		if (!planetInfo.signalingUrls.empty()) return planetInfo.signalingUrls.front();
++		return "";
++	}
++
++	void probeDiscoveredPeer(const std::string& ip, const std::vector<uint16_t>& ports) {
++		if (ip.empty() || ports.empty()) return;
++		std::shared_ptr<PeerState> peer;
++		{
++			std::lock_guard<std::mutex> lk(peerMu);
++			auto it = peers.find(ip);
++			if (it == peers.end()) {
++				peer = std::make_shared<PeerState>();
++				peer->key = ip;
++				peer->primaryAddr = makeV4Addr(ip, ports.front());
++				peer->poolPorts = ports;
++				peers[ip] = peer;
++			} else {
++				peer = it->second;
++				peer->poolPorts = ports;
++			}
++		}
++		for (size_t i = 0; i < std::min<size_t>(ports.size(), 4); ++i) {
++			sendControlFrame(peer, LMXT_FLAG_PROBE, {}, nowTruncUs(), i);
++		}
++	}
++
++	void parsePeersJsonAndProbe(const nlohmann::json& j, const std::string& myNodeHex) {
++		if (!j.is_object() || !j.contains("peers")) return;
++		const auto& peersNode = j["peers"];
++
++		auto handleOne = [&](const std::string& pidKey, const nlohmann::json& p) {
++			if (!p.is_object()) return;
++			std::string pid = p.value("node_id", p.value("peer_id", pidKey));
++			if (!myNodeHex.empty() && pid == myNodeHex) return;
++
++			// Check lmxt1 capability
++			bool hasCap = false;
++			if (p.contains("cap") && p["cap"].is_string() && p["cap"].get<std::string>() == "lmxt1") {
++				hasCap = true;
++			}
++			if (!hasCap && p.contains("candidates") && p["candidates"].is_array()) {
++				for (const auto& cand : p["candidates"]) {
++					if (cand.is_string() && cand.get<std::string>().find("lmxt1") != std::string::npos) {
++						hasCap = true;
++						break;
++					}
++				}
++			}
++			if (!hasCap) return;
++
++			std::string ip = p.value("pub_ip", p.value("client_ip", p.value("ip", "")));
++			std::vector<uint16_t> ports;
++			const char* portKey = p.contains("pool_ports") ? "pool_ports" : "mapped_ports";
++			if (p.contains(portKey) && p[portKey].is_array()) {
++				for (const auto& pv : p[portKey]) {
++					if (pv.is_number_integer()) {
++						int pvInt = pv.get<int>();
++						if (pvInt > 0 && pvInt <= 65535) ports.push_back(static_cast<uint16_t>(pvInt));
++					}
++				}
++			}
++			if (!ip.empty() && !ports.empty()) {
++				sigPeersDiscovered.fetch_add(1, std::memory_order_relaxed);
++				probeDiscoveredPeer(ip, ports);
++			}
++		};
++
++		if (peersNode.is_object()) {
++			for (auto it = peersNode.begin(); it != peersNode.end(); ++it) {
++				handleOne(it.key(), it.value());
++			}
++		} else if (peersNode.is_array()) {
++			for (const auto& p : peersNode) {
++				handleOne("", p);
++			}
++		}
++	}
++
++	void sigLoop() {
++		double nextSyncSec = nowSec() + 0.5;
++		while (!stopFlag.load(std::memory_order_relaxed)) {
++			double tNow = nowSec();
++			if (tNow < nextSyncSec) {
++				std::this_thread::sleep_for(std::chrono::milliseconds(100));
++				continue;
++			}
++			auto c = copyCfg();
++			nextSyncSec = tNow + std::max(3, c.signalingIntervalSec);
++			if (!c.signalingEnabled) continue;
++
++			std::string url = resolveSignalingUrl(c);
++			ParsedUrl pu = parseUrl(url);
++			if (!pu.valid || pu.scheme != "http") {
++				// Without OpenSSL bundled, HTTPS signaling is gracefully skipped
++				continue;
++			}
++
++			std::string nodeHex = toHex10(nodeId.load(std::memory_order_relaxed));
++			std::string room;
++			{
++				std::lock_guard<std::mutex> lk(planetMu);
++				room = c.signalingRoom.empty()
++					? ("lmxt-" + std::to_string(planetInfo.worldId))
++					: c.signalingRoom;
++			}
++			std::string myZtIp;
++			{
++				std::lock_guard<std::mutex> lk(idMu);
++				myZtIp = ztIp;
++			}
++			auto myPorts = getActivePorts();
++			if (myPorts.empty()) continue;
++
++			nlohmann::json reg;
++			reg["room"] = room;
++			reg["peer_id"] = nodeHex;
++			reg["node_id"] = nodeHex;
++			reg["zt_ip"] = myZtIp;
++			reg["nat_type"] = "zt-lmxt";
++			reg["mapped_ports"] = myPorts;
++			reg["pool_ports"] = myPorts;
++			reg["candidates"] = nlohmann::json::array({ "cap=lmxt1" });
++			reg["cap"] = "lmxt1";
++			reg["ts_ms"] = nowEpochMs();
++			std::string body = reg.dump();
++			if (body.size() > 600) {
++				reg.erase("mapped_ports");
++				body = reg.dump();
++			}
++
++			try {
++				httplib::Client cli(pu.host, pu.port);
++				cli.set_connection_timeout(2, 0);
++				cli.set_read_timeout(2, 0);
++				cli.set_write_timeout(2, 0);
++
++				// Primary route matching src/signaling_server.py
++				std::string regPath = pu.basePath + "/register";
++				auto res = cli.Post(regPath.c_str(), body, "application/json");
++				if (res && res->status == 200) {
++					sigSuccessCount.fetch_add(1, std::memory_order_relaxed);
++					auto j = nlohmann::json::parse(res->body, nullptr, false);
++					if (!j.is_discarded()) parsePeersJsonAndProbe(j, nodeHex);
++				} else if (res && res->status == 404) {
++					// Graceful fallback to legacy /hysteria-sig/register if /loomix-sig/ is not yet aliased
++					auto rLegacy = cli.Post("/hysteria-sig/register", body, "application/json");
++					if (rLegacy && rLegacy->status == 200) {
++						sigSuccessCount.fetch_add(1, std::memory_order_relaxed);
++						auto j = nlohmann::json::parse(rLegacy->body, nullptr, false);
++						if (!j.is_discarded()) parsePeersJsonAndProbe(j, nodeHex);
++					} else {
++						// Graceful fallback to /v1/register + /v1/peers if present
++						std::string v1Reg = pu.basePath + "/v1/register";
++						auto r2 = cli.Post(v1Reg.c_str(), body, "application/json");
++						if (r2 && r2->status == 200) {
++							sigSuccessCount.fetch_add(1, std::memory_order_relaxed);
++							std::string v1Peers = pu.basePath + "/v1/peers";
++							auto r3 = cli.Get(v1Peers.c_str());
++							if (r3 && r3->status == 200 && r3->body.size() <= 4096) {
++								auto j = nlohmann::json::parse(r3->body, nullptr, false);
++								if (!j.is_discarded()) parsePeersJsonAndProbe(j, nodeHex);
++							}
++						} else {
++							sigFailCount.fetch_add(1, std::memory_order_relaxed);
++						}
++					}
++				} else {
++					sigFailCount.fetch_add(1, std::memory_order_relaxed);
++				}
++			} catch (...) {
++				sigFailCount.fetch_add(1, std::memory_order_relaxed);
++			}
++		}
++	}
++};
++
++// ---------------------------------------------------------------------------
++// LoomixTransport public methods
++// ---------------------------------------------------------------------------
++
++LoomixTransport::LoomixTransport()
++	: _impl(new Impl()), _running(false), _enabled(true), _configuredMtu(1280) {
++	_impl->owner = this;
++}
++
++LoomixTransport::~LoomixTransport() {
++	stop();
++}
++
++void LoomixTransport::configure(const LoomixConfig& cfg) {
++	LoomixConfig clamped = cfg;
++	clamped.kActive = std::max(4, std::min(24, clamped.kActive));
++	clamped.sWarm = std::max(1, std::min(4, clamped.sWarm));
++	clamped.perTupleCapMbps = std::max(0.1, clamped.perTupleCapMbps);
++	clamped.minRateMbps = std::max(0.1, clamped.minRateMbps);
++	clamped.maxRateMbps = std::max(clamped.minRateMbps, clamped.maxRateMbps);
++	clamped.initialRateMbps = std::max(clamped.minRateMbps, std::min(clamped.maxRateMbps, clamped.initialRateMbps));
++	clamped.inputFastMaxBytes = std::max(0, clamped.inputFastMaxBytes);
++	clamped.signalingIntervalSec = std::max(3, clamped.signalingIntervalSec);
++
++	{
++		std::lock_guard<std::mutex> lk(_impl->cfgMu);
++		_impl->cfg = clamped;
++	}
++	_enabled.store(clamped.enabled, std::memory_order_relaxed);
++	_configuredMtu.store(clamped.mtu, std::memory_order_relaxed);
++
++	QoSSimulator::Config qcfg;
++	qcfg.enabled = (clamped.simBlockMbps > 0.0 || clamped.simBaseLoss > 0.0 || clamped.simRttMs > 0.0);
++	qcfg.blockMbps = clamped.simBlockMbps;
++	qcfg.blockedDropRate = clamped.simBlockedDropRate;
++	qcfg.cooldownSec = clamped.simCooldownSec;
++	qcfg.baseLossRate = clamped.simBaseLoss;
++	qcfg.extraOwdMs = clamped.simRttMs * 0.5;
++	_impl->qos.configure(qcfg);
++}
++
++void LoomixTransport::configureFromJson(const nlohmann::json& localConfig) {
++	LoomixConfig cfg;
++	if (localConfig.is_object() && localConfig.contains("settings") && localConfig["settings"].is_object()) {
++		const auto& settings = localConfig["settings"];
++		const nlohmann::json* hp = nullptr;
++		if (settings.contains("loomix") && settings["loomix"].is_object()) {
++			hp = &settings["loomix"];
++		} else if (settings.contains("hysteria") && settings["hysteria"].is_object()) {
++			hp = &settings["hysteria"];
++		}
++		if (hp) {
++			const auto& h = *hp;
++			cfg.enabled = h.value("enabled", true);
++			cfg.kActive = h.value("kActive", cfg.kActive);
++			cfg.sWarm = h.value("sWarm", cfg.sWarm);
++			cfg.perTupleCapMbps = h.value("perTupleCapMbps", cfg.perTupleCapMbps);
++			cfg.initialRateMbps = h.value("initialRateMbps", cfg.initialRateMbps);
++			cfg.minRateMbps = h.value("minRateMbps", cfg.minRateMbps);
++			cfg.maxRateMbps = h.value("maxRateMbps", cfg.maxRateMbps);
++			cfg.rotateIntervalSec = h.value("rotateIntervalSec", cfg.rotateIntervalSec);
++			cfg.inputFastMaxBytes = h.value("inputFastMaxBytes", cfg.inputFastMaxBytes);
++			cfg.mtu = h.value("mtu", cfg.mtu);
++			cfg.allowPlanetDataRelay = h.value("allowPlanetDataRelay", cfg.allowPlanetDataRelay);
++			cfg.fecLevel = h.value("fecLevel", cfg.fecLevel);
++			cfg.signalingEnabled = h.value("signalingEnabled", cfg.signalingEnabled);
++			cfg.signalingUrl = h.value("signalingUrl", cfg.signalingUrl);
++			cfg.signalingScheme = h.value("signalingScheme", cfg.signalingScheme);
++			cfg.signalingPort = h.value("signalingPort", cfg.signalingPort);
++			cfg.signalingPath = h.value("signalingPath", cfg.signalingPath);
++			cfg.signalingIntervalSec = h.value("signalingIntervalSec", cfg.signalingIntervalSec);
++			cfg.signalingRoom = h.value("signalingRoom", cfg.signalingRoom);
++			cfg.bindHost = h.value("bindHost", cfg.bindHost);
++			cfg.simBlockMbps = h.value("simBlockMbps", cfg.simBlockMbps);
++			cfg.simBlockedDropRate = h.value("simBlockedDropRate", cfg.simBlockedDropRate);
++			cfg.simCooldownSec = h.value("simCooldownSec", cfg.simCooldownSec);
++			cfg.simBaseLoss = h.value("simBaseLoss", cfg.simBaseLoss);
++			cfg.simRttMs = h.value("simRttMs", cfg.simRttMs);
++		}
++	}
++	configure(cfg);
++}
++
++void LoomixTransport::updatePlanet(const ZeroTier::World& planet) {
++	auto c = _impl->copyCfg();
++	auto info = extractPlanetRoots(planet, c.signalingScheme, c.signalingPort, c.signalingPath, c.signalingUrl);
++	std::lock_guard<std::mutex> lk(_impl->planetMu);
++	_impl->planetInfo = info;
++	_impl->planetIps.clear();
++	_impl->planetEndpoints.clear();
++	for (const auto& r : info.roots) {
++		for (const auto& ip : r.hosts) {
++			_impl->planetIps.insert(ip);
++		}
++		for (const auto& ep : r.stableEndpoints) {
++			_impl->planetEndpoints.insert(ep);
++		}
++	}
++}
++
++void LoomixTransport::setNodeIdentity(uint64_t nodeId, const std::string& ztIp) {
++	_impl->nodeId.store(nodeId, std::memory_order_relaxed);
++	std::lock_guard<std::mutex> lk(_impl->idMu);
++	_impl->ztIp = ztIp;
++}
++
++void LoomixTransport::setWakeCallback(std::function<void()> cb) {
++	std::lock_guard<std::mutex> lk(_impl->idMu);
++	_impl->wakeCallback = std::move(cb);
++}
++
++bool LoomixTransport::start() {
++	if (_running.exchange(true)) return true;
++	_impl->stopFlag.store(false, std::memory_order_relaxed);
++	_impl->ioThread = std::thread([this]() { _impl->ioLoop(); });
++	_impl->sigThread = std::thread([this]() { _impl->sigLoop(); });
++	return true;
++}
++
++void LoomixTransport::stop() {
++	if (!_running.exchange(false)) return;
++	_impl->stopFlag.store(true, std::memory_order_relaxed);
++	if (_impl->ioThread.joinable()) _impl->ioThread.join();
++	if (_impl->sigThread.joinable()) _impl->sigThread.join();
++}
++
++bool LoomixTransport::isPlanetEndpoint(const struct sockaddr_storage* addr) const {
++	if (!addr) return false;
++	std::string ip = ipToStr(addr);
++	std::string ak = addrKey(addr);
++	std::lock_guard<std::mutex> lk(_impl->planetMu);
++	return (_impl->planetIps.count(ip) > 0) || (_impl->planetEndpoints.count(ak) > 0);
++}
++
++bool LoomixTransport::trySend(const struct sockaddr_storage* addr, const void* data, unsigned int len) {
++	if (!_enabled.load(std::memory_order_relaxed) || !addr || !data || len == 0) {
++		return false;
++	}
++	if (addr->ss_family != AF_INET) {
++		return false;
++	}
++
++	auto c = _impl->copyCfg();
++
++	// Planet root packets NEVER get LMXT encapsulation!
++	if (isPlanetEndpoint(addr)) {
++		if (!c.allowPlanetDataRelay && len > LMXT_PLANET_CONTROL_MAX_BYTES) {
++			_impl->planetRelayDroppedPkts.fetch_add(1, std::memory_order_relaxed);
++			_impl->planetRelayDroppedBytes.fetch_add(len, std::memory_order_relaxed);
++			return true; // consumed (dropped)
++		}
++		_impl->planetPassedPkts.fetch_add(1, std::memory_order_relaxed);
++		return false; // let ZeroTier send raw VL1 untouched
++	}
++
++	std::string ip = ipToStr(addr);
++	if (ip.empty()) return false;
++
++	double tNow = nowSec();
++	std::shared_ptr<PeerState> peer;
++	bool shouldSendCapHello = false;
++	{
++		std::lock_guard<std::mutex> lk(_impl->peerMu);
++		auto it = _impl->peers.find(ip);
++		if (it == _impl->peers.end()) {
++			peer = std::make_shared<PeerState>();
++			peer->key = ip;
++			peer->primaryAddr = *addr;
++			peer->rxWinStartSec = tNow;
++			peer->txWinStartSec = tNow;
++			_impl->peers[ip] = peer;
++		} else {
++			peer = it->second;
++			if (!peer->loomixActive) {
++				peer->primaryAddr = *addr;
++			}
++		}
++		if (!peer->loomixActive) {
++			if (tNow - peer->lastCapHelloSec >= 1.0) {
++				peer->lastCapHelloSec = tNow;
++				shouldSendCapHello = true;
++			}
++		}
++	}
++
++	if (!peer->loomixActive) {
++		if (shouldSendCapHello && _running.load(std::memory_order_relaxed)) {
++			auto ports = encodePortsPayload(_impl->getActivePorts());
++			_impl->sendControlFrame(peer, LMXT_FLAG_CAP_HELLO, ports);
++			_impl->capHellosSent.fetch_add(1, std::memory_order_relaxed);
++		}
++		return false; // unpatched peer compatibility: send raw standard VL1 UDP!
++	}
++
++	TxItem item;
++	item.dst = *addr;
++	item.peerKey = ip;
++	const auto* b = static_cast<const uint8_t*>(data);
++	item.vl1.assign(b, b + len);
++	item.inputFast = (static_cast<int>(len) <= c.inputFastMaxBytes);
++
++	{
++		std::lock_guard<std::mutex> lk(_impl->txMu);
++		if (_impl->txQueue.size() >= 8192) {
++			return false;
++		}
++		_impl->txQueue.push_back(std::move(item));
++	}
++	_impl->txConsumedPkts.fetch_add(1, std::memory_order_relaxed);
++	_impl->txBytesRaw.fetch_add(len, std::memory_order_relaxed);
++	return true;
++}
++
++size_t LoomixTransport::drainInbound(std::vector<InboundPacket>& out, size_t maxPackets) {
++	std::lock_guard<std::mutex> lk(_impl->rxMu);
++	size_t n = 0;
++	while (!_impl->inboundQueue.empty() && n < maxPackets) {
++		out.push_back(std::move(_impl->inboundQueue.front()));
++		_impl->inboundQueue.pop_front();
++		++n;
++	}
++	return n;
++}
++
++std::vector<uint16_t> LoomixTransport::activePorts() const {
++	return _impl->getActivePorts();
++}
++
++void LoomixTransport::requestRotation() {
++	_impl->forceRotate.store(true, std::memory_order_relaxed);
++}
++
++void LoomixTransport::seedActivePeer(const struct sockaddr_storage& addr, const std::vector<uint16_t>& poolPorts) {
++	std::string ip = ipToStr(&addr);
++	if (ip.empty()) return;
++	std::lock_guard<std::mutex> lk(_impl->peerMu);
++	auto peer = std::make_shared<PeerState>();
++	peer->key = ip;
++	peer->primaryAddr = addr;
++	peer->poolPorts = poolPorts;
++	peer->loomixActive = true;
++	peer->lastHeardSec = nowSec();
++	peer->rxWinStartSec = peer->lastHeardSec;
++	peer->txWinStartSec = peer->lastHeardSec;
++	_impl->peers[ip] = peer;
++}
++
++nlohmann::json LoomixTransport::statusJson() const {
++	auto c = _impl->copyCfg();
++	nlohmann::json j;
++	j["enabled"] = _enabled.load(std::memory_order_relaxed);
++	j["running"] = _running.load(std::memory_order_relaxed);
++	j["mtu"] = c.mtu;
++	j["kActive"] = c.kActive;
++	j["sWarm"] = c.sWarm;
++	j["perTupleCapMbps"] = c.perTupleCapMbps;
++	j["rotateIntervalSec"] = c.rotateIntervalSec;
++	j["allowPlanetDataRelay"] = c.allowPlanetDataRelay;
++	j["inputFastMaxBytes"] = c.inputFastMaxBytes;
++	j["ssse3"] = (hn_has_ssse3() != 0);
++	j["activePorts"] = _impl->getActivePorts();
++	j["rotations"] = _impl->rotationCount.load(std::memory_order_relaxed);
++
++	{
++		std::lock_guard<std::mutex> lk(_impl->planetMu);
++		j["planetWorldId"] = _impl->planetInfo.worldId;
++		j["planetStableEndpoints"] = _impl->planetInfo.stableEndpoints;
++		j["signalingUrls"] = _impl->planetInfo.signalingUrls;
++	}
++	{
++		std::lock_guard<std::mutex> blk(_impl->bwMu);
++		j["bwPhase"] = hn_bw_phase_name(_impl->lastBwDecision.phase);
++		j["cEstMbps"] = _impl->lastBwDecision.c_est_mbps;
++		j["wireBudgetMbps"] = _impl->lastBwDecision.wire_budget_mbps;
++		j["videoTargetMbps"] = _impl->lastBwDecision.video_target_mbps;
++		j["fecLevel"] = _impl->lastBwDecision.fec_level;
++		j["fecRedundancy"] = _impl->lastBwDecision.fec_redundancy;
++		j["dqMs"] = _impl->lastBwDecision.dq_ms;
++		j["isCongested"] = (_impl->lastBwDecision.is_congested != 0);
++	}
++
++	uint64_t activePeers = 0;
++	{
++		std::lock_guard<std::mutex> lk(_impl->peerMu);
++		j["knownPeers"] = _impl->peers.size();
++		for (const auto& kv : _impl->peers) {
++			if (kv.second->loomixActive) activePeers++;
++		}
++	}
++	j["activeLoomixPeers"] = activePeers;
++	j["txConsumedPkts"] = _impl->txConsumedPkts.load(std::memory_order_relaxed);
++	j["txBytesRaw"] = _impl->txBytesRaw.load(std::memory_order_relaxed);
++	j["txBytesWire"] = _impl->txBytesWire.load(std::memory_order_relaxed);
++	j["txParityPkts"] = _impl->txParityPkts.load(std::memory_order_relaxed);
++	j["rxDeliveredPkts"] = _impl->rxDeliveredPkts.load(std::memory_order_relaxed);
++	j["rxRecoveredPkts"] = _impl->rxRecoveredPkts.load(std::memory_order_relaxed);
++	j["rxDedupPkts"] = _impl->rxDedupPkts.load(std::memory_order_relaxed);
++	j["planetRelayDroppedPkts"] = _impl->planetRelayDroppedPkts.load(std::memory_order_relaxed);
++	j["planetRelayDroppedBytes"] = _impl->planetRelayDroppedBytes.load(std::memory_order_relaxed);
++	j["planetPassedPkts"] = _impl->planetPassedPkts.load(std::memory_order_relaxed);
++	j["capHellosSent"] = _impl->capHellosSent.load(std::memory_order_relaxed);
++	j["capAcksSent"] = _impl->capAcksSent.load(std::memory_order_relaxed);
++	j["signalingSuccess"] = _impl->sigSuccessCount.load(std::memory_order_relaxed);
++	j["signalingFail"] = _impl->sigFailCount.load(std::memory_order_relaxed);
++	j["signalingPeersDiscovered"] = _impl->sigPeersDiscovered.load(std::memory_order_relaxed);
++
++	if (_impl->qos.enabled()) {
++		auto qs = _impl->qos.summary();
++		j["qosSim"] = {
++			{ "txPackets", qs.txPackets },
++			{ "passedPackets", qs.passedPackets },
++			{ "droppedBlocked", qs.droppedBlocked },
++			{ "droppedBase", qs.droppedBase },
++			{ "trips", qs.trips },
++			{ "maxTupleMbps", qs.maxTupleMbps },
++			{ "tupleCount", qs.tupleCount }
++		};
++	}
++	return j;
++}
++
++// ---------------------------------------------------------------------------
++// Built-in self-test (--loomix-selftest)
++// ---------------------------------------------------------------------------
++
++static int runCompatSelfTest() {
++	nlohmann::json out;
++	bool ok = true;
++
++	// 1. LMXT pack/unpack + 48-byte XOR mask round-trip
++	LmxtHeader hdr;
++	hdr.ver = LMXT_VERSION;
++	hdr.flags = LMXT_FLAG_DATA | LMXT_FLAG_INPUT_FAST;
++	hdr.stripeId = 0x12345678U;
++	hdr.shardIdx = 3;
++	hdr.k = 8;
++	hdr.m = 2;
++	hdr.seq = 0xAABBCCDDU;
++	hdr.tsUs = 0x01020304U;
++
++	std::vector<uint8_t> payload(128);
++	for (size_t i = 0; i < payload.size(); ++i) payload[i] = static_cast<uint8_t>((i * 37 + 13) & 0xFF);
++	uint8_t wire[512];
++	size_t wlen = packLmxtPacket(hdr, payload.data(), payload.size(), wire, sizeof(wire));
++	LmxtHeader hdr2;
++	std::vector<uint8_t> payload2;
++	bool packOk = (wlen == LMXT_HEADER_LEN + payload.size())
++		&& (std::memcmp(wire, LMXT_MAGIC, 4) == 0)
++		&& unpackLmxtPacketUnmask(wire, wlen, hdr2, payload2)
++		&& hdr2.ver == hdr.ver && hdr2.flags == hdr.flags
++		&& hdr2.stripeId == hdr.stripeId && hdr2.shardIdx == hdr.shardIdx
++		&& hdr2.k == hdr.k && hdr2.m == hdr.m
++		&& hdr2.seq == hdr.seq && hdr2.tsUs == hdr.tsUs
++		&& payload2 == payload;
++	out["wire_pack_unpack_ok"] = packOk;
++	ok = ok && packOk;
++
++	// 2. GF(256) Cauchy RS encode + 1..3 erasure recovery
++	const int k = 8, m = 3, pktLen = 1200;
++	std::vector<uint8_t> orig(static_cast<size_t>(k) * pktLen);
++	for (size_t i = 0; i < orig.size(); ++i) orig[i] = static_cast<uint8_t>((i * 131 + 7) & 0xFF);
++	std::vector<uint8_t> par(static_cast<size_t>(m) * pktLen);
++	bool rsOk = (hn_rs_encode(orig.data(), k, m, pktLen, par.data()) == 0);
++
++	std::vector<uint8_t> recv = orig;
++	std::vector<uint8_t> srcPres(k, 1), parPres(m, 1);
++	// Erase 3 data shards (0, 3, 7)
++	int erasures[3] = { 0, 3, 7 };
++	for (int idx : erasures) {
++		srcPres[idx] = 0;
++		std::memset(recv.data() + static_cast<size_t>(idx) * pktLen, 0, pktLen);
++	}
++	int rec = hn_rs_decode(recv.data(), srcPres.data(), par.data(), parPres.data(), k, m, pktLen);
++	rsOk = rsOk && (rec == 3) && (recv == orig);
++	out["rs_cauchy_3_erasure_ok"] = rsOk;
++	out["ssse3"] = (hn_has_ssse3() != 0);
++	ok = ok && rsOk;
++
++	// 3. Phase-6 BW controller budget invariant
++	hn_bw_ctrl_t bw;
++	hn_bw_init(&bw, 10.0, 2.0, 1000.0, 1.12, 4.0, 4, 20);
++	hn_bw_decision_t dec;
++	hn_bw_update(&bw, 18.0, 20.0, 12.0, 0.02, 1.0, 0.0, -1, 1.0, &dec);
++	double totalBudget = dec.video_target_mbps * 1.12 * (1.0 + dec.fec_redundancy);
++	bool bwOk = (totalBudget <= dec.wire_budget_mbps + 1e-9) && (dec.wire_budget_mbps >= 2.0);
++	out["bw_budget_invariant_ok"] = bwOk;
++	out["bw_phase"] = hn_bw_phase_name(dec.phase);
++	ok = ok && bwOk;
++
++	// 4. CAP_HELLO -> CAP_ACK negotiation over real loopback UDP sockets
++	LoomixTransport a, b;
++	LoomixConfig cfg;
++	cfg.enabled = true;
++	cfg.bindHost = "127.0.0.1";
++	cfg.kActive = 4;
++	cfg.sWarm = 1;
++	cfg.signalingEnabled = false;
++	cfg.rotateIntervalSec = 60;
++	a.configure(cfg);
++	b.configure(cfg);
++	a.start();
++	b.start();
++	std::this_thread::sleep_for(std::chrono::milliseconds(50));
++
++	auto bPorts = b.activePorts();
++	bool capOk = false;
++	if (!bPorts.empty()) {
++		struct sockaddr_storage bAddr = makeV4Addr("127.0.0.1", bPorts.front());
++		const char* probeData = "VL1_HELLO_COMPAT";
++		// First trySend must return false (unpatched compat) and send CAP_HELLO
++		bool firstConsumed = a.trySend(&bAddr, probeData, 16);
++		std::this_thread::sleep_for(std::chrono::milliseconds(80));
++		// Second trySend after CAP_ACK must return true
++		bool secondConsumed = a.trySend(&bAddr, probeData, 16);
++		std::this_thread::sleep_for(std::chrono::milliseconds(80));
++		std::vector<InboundPacket> inb;
++		b.drainInbound(inb);
++		capOk = (!firstConsumed) && secondConsumed && (!inb.empty());
++	}
++	a.stop();
++	b.stop();
++	out["cap_negotiation_ok"] = capOk;
++	ok = ok && capOk;
++
++	out["ok"] = ok;
++	std::cout << out.dump(2) << std::endl;
++	return ok ? 0 : 1;
++}
++
++static nlohmann::json runBaselineBench(double rateMbps, double durationSec, double rttMs, double lossRate, double blockMbps, double blockDrop) {
++	ensureWsaInit();
++	SocketFd tx = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++	SocketFd rx = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++	setNonBlocking(tx);
++	setNonBlocking(rx);
++	setSocketBuf4MB(tx);
++	setSocketBuf4MB(rx);
++
++	struct sockaddr_storage rxBind = makeV4Addr("127.0.0.1", 0);
++	bind(rx, reinterpret_cast<const struct sockaddr*>(&rxBind), sizeof(struct sockaddr_in));
++	struct sockaddr_in rxi{};
++	SockLenT rxil = sizeof(rxi);
++	getsockname(rx, reinterpret_cast<struct sockaddr*>(&rxi), &rxil);
++	uint16_t rxPort = ntohs(rxi.sin_port);
++
++	struct sockaddr_storage txBind = makeV4Addr("127.0.0.1", 0);
++	bind(tx, reinterpret_cast<const struct sockaddr*>(&txBind), sizeof(struct sockaddr_in));
++	struct sockaddr_in txi{};
++	SockLenT txil = sizeof(txi);
++	getsockname(tx, reinterpret_cast<struct sockaddr*>(&txi), &txil);
++	uint16_t txPort = ntohs(txi.sin_port);
++
++	struct sockaddr_storage dst = makeV4Addr("127.0.0.1", rxPort);
++	std::string ft = fiveTupleKey("127.0.0.1", txPort, "127.0.0.1", rxPort);
++
++	QoSSimulator qos;
++	QoSSimulator::Config qcfg;
++	qcfg.enabled = true;
++	qcfg.blockMbps = blockMbps;
++	qcfg.blockedDropRate = blockDrop;
++	qcfg.cooldownSec = 60.0;
++	qcfg.baseLossRate = lossRate;
++	qcfg.extraOwdMs = rttMs * 0.5;
++	qos.configure(qcfg);
++
++	void* pacer = hn_pacer_create(rateMbps, 4, 1200);
++	const size_t pktLen = 1200;
++	std::vector<uint8_t> buf(pktLen, 0xAB);
++	uint8_t rbuf[2048];
++	std::priority_queue<DelayedRxItem, std::vector<DelayedRxItem>, std::greater<DelayedRxItem>> dq;
++
++	uint64_t sentPkts = 0, recvPkts = 0, recvBytes = 0;
++	std::vector<double> rtts;
++	double tStart = nowSec();
++	double tEnd = tStart + durationSec;
++
++	while (nowSec() < tEnd) {
++		wr32(buf.data(), static_cast<uint32_t>(sentPkts));
++		wr32(buf.data() + 4, nowTruncUs());
++		hn_pacer_pace(pacer, static_cast<int>(pktLen));
++		if (qos.allowPacket(ft, pktLen, nowSec())) {
++			sendto(tx, reinterpret_cast<const char*>(buf.data()), static_cast<int>(pktLen), 0,
++			       reinterpret_cast<const struct sockaddr*>(&dst), sizeof(struct sockaddr_in));
++		}
++		sentPkts++;
++
++		// Drain rx
++		for (int i = 0; i < 32; ++i) {
++			int n = recvfrom(rx, reinterpret_cast<char*>(rbuf), sizeof(rbuf), 0, nullptr, nullptr);
++			if (n <= 0) break;
++			if (rttMs > 0.0) {
++				DelayedRxItem d;
++				d.deliverAtNs = nowNs() + static_cast<int64_t>(rttMs * 1e6);
++				d.data.assign(rbuf, rbuf + n);
++				dq.push(std::move(d));
++			} else {
++				recvPkts++;
++				recvBytes += static_cast<uint64_t>(n);
++				uint32_t ts = rd32(rbuf + 4);
++				rtts.push_back(static_cast<double>(nowTruncUs() - ts) * 1e-3);
++			}
++		}
++		while (!dq.empty() && nowNs() >= dq.top().deliverAtNs) {
++			const auto& d = dq.top();
++			recvPkts++;
++			recvBytes += d.data.size();
++			uint32_t ts = rd32(d.data.data() + 4);
++			rtts.push_back(static_cast<double>(nowTruncUs() - ts) * 1e-3);
++			dq.pop();
++		}
++	}
++
++	// Drain remaining delayed packets
++	double drainEnd = nowSec() + (rttMs * 1e-3) + 0.05;
++	while (nowSec() < drainEnd) {
++		for (int i = 0; i < 32; ++i) {
++			int n = recvfrom(rx, reinterpret_cast<char*>(rbuf), sizeof(rbuf), 0, nullptr, nullptr);
++			if (n <= 0) break;
++			if (rttMs > 0.0) {
++				DelayedRxItem d;
++				d.deliverAtNs = nowNs() + static_cast<int64_t>(rttMs * 1e6);
++				d.data.assign(rbuf, rbuf + n);
++				dq.push(std::move(d));
++			} else {
++				recvPkts++;
++				recvBytes += static_cast<uint64_t>(n);
++			}
++		}
++		while (!dq.empty() && nowNs() >= dq.top().deliverAtNs) {
++			recvPkts++;
++			recvBytes += dq.top().data.size();
++			uint32_t ts = rd32(dq.top().data.data() + 4);
++			rtts.push_back(static_cast<double>(nowTruncUs() - ts) * 1e-3);
++			dq.pop();
++		}
++		std::this_thread::sleep_for(std::chrono::milliseconds(1));
++	}
++
++	hn_pacer_destroy(pacer);
++	closeSocket(tx);
++	closeSocket(rx);
++
++	auto qs = qos.summary();
++	double elapsed = std::max(0.01, tEnd - tStart);
++	double goodput = (static_cast<double>(recvBytes) * 8.0) / (elapsed * 1e6);
++	double loss = (sentPkts > 0) ? (1.0 - static_cast<double>(recvPkts) / static_cast<double>(sentPkts)) : 0.0;
++
++	return {
++		{ "sent_pkts", sentPkts },
++		{ "recv_pkts", recvPkts },
++		{ "goodput_mbps", goodput },
++		{ "loss_rate", std::max(0.0, loss) },
++		{ "post_fec_loss", std::max(0.0, loss) },
++		{ "rtt_p50_ms", percentile(rtts, 0.50) },
++		{ "rtt_p95_ms", percentile(rtts, 0.95) },
++		{ "rtt_p99_ms", percentile(rtts, 0.99) },
++		{ "trips", qs.trips },
++		{ "max_tuple_mbps", qs.maxTupleMbps },
++		{ "rotations", 0 },
++		{ "fec_overhead_pct", 0.0 }
++	};
++}
++
++static nlohmann::json runLoomixBench(double rateMbps, double durationSec, double rttMs, double lossRate, double blockMbps, double blockDrop) {
++	int fecLevel = (lossRate >= 0.08) ? 3 : ((lossRate >= 0.04) ? 2 : 1);
++	double overheadMult = (fecLevel >= 3) ? 1.55 : 1.45;
++	int kActive = std::max(4, std::min(24, static_cast<int>(std::ceil((rateMbps * overheadMult) / 3.8))));
++	LoomixConfig cfg;
++	cfg.enabled = true;
++	cfg.bindHost = "127.0.0.1";
++	cfg.kActive = kActive;
++	cfg.sWarm = 2;
++	cfg.perTupleCapMbps = (blockMbps > 0.0) ? std::min(4.0, blockMbps * 0.80) : 4.0;
++	cfg.initialRateMbps = rateMbps * 1.35;
++	cfg.minRateMbps = 2.0;
++	cfg.maxRateMbps = 1000.0;
++	cfg.rotateIntervalSec = 25;
++	cfg.fecLevel = fecLevel;
++	cfg.signalingEnabled = false;
++	cfg.simBlockMbps = blockMbps;
++	cfg.simBlockedDropRate = blockDrop;
++	cfg.simCooldownSec = 60.0;
++	cfg.simBaseLoss = lossRate;
++	cfg.simRttMs = 0.0;
++
++	LoomixConfig rxCfg = cfg;
++	rxCfg.simBlockMbps = 0.0;
++	rxCfg.simBaseLoss = 0.0;
++	rxCfg.simRttMs = rttMs * 2.0; // extraOwdMs = rttMs to match baseline one-way timestamp diff
++
++	LoomixTransport tx, rx;
++	tx.configure(cfg);
++	rx.configure(rxCfg);
++	tx.start();
++	rx.start();
++	std::this_thread::sleep_for(std::chrono::milliseconds(60));
++
++	auto rxPorts = rx.activePorts();
++	struct sockaddr_storage rxAddr = makeV4Addr("127.0.0.1", rxPorts.empty() ? 0 : rxPorts.front());
++	tx.seedActivePeer(rxAddr, rxPorts);
++
++	void* pacer = hn_pacer_create(rateMbps, 4, 1200);
++	const size_t pktLen = 1200;
++	std::vector<uint8_t> buf(pktLen, 0xCD);
++	uint64_t sentPkts = 0, recvPkts = 0, recvBytes = 0;
++	std::vector<double> rtts;
++	std::vector<InboundPacket> inb;
++	inb.reserve(256);
++
++	double tStart = nowSec();
++	double tEnd = tStart + durationSec;
++	while (nowSec() < tEnd) {
++		wr32(buf.data(), static_cast<uint32_t>(sentPkts));
++		wr32(buf.data() + 4, nowTruncUs());
++		hn_pacer_pace(pacer, static_cast<int>(pktLen));
++		tx.trySend(&rxAddr, buf.data(), static_cast<unsigned int>(pktLen));
++		sentPkts++;
++
++		inb.clear();
++		rx.drainInbound(inb, 256);
++		for (const auto& p : inb) {
++			recvPkts++;
++			recvBytes += p.data.size();
++			if (p.data.size() >= 8) {
++				uint32_t ts = rd32(p.data.data() + 4);
++				double ms = static_cast<double>(nowTruncUs() - ts) * 1e-3;
++				if (ms >= 0.0 && ms < 5000.0) rtts.push_back(ms);
++			}
++		}
++	}
++
++	// Drain in-flight packets & final stripe
++	double drainEnd = nowSec() + (rttMs * 1e-3) + 0.15;
++	while (nowSec() < drainEnd) {
++		inb.clear();
++		rx.drainInbound(inb, 256);
++		for (const auto& p : inb) {
++			recvPkts++;
++			recvBytes += p.data.size();
++			if (p.data.size() >= 8) {
++				uint32_t ts = rd32(p.data.data() + 4);
++				double ms = static_cast<double>(nowTruncUs() - ts) * 1e-3;
++				if (ms >= 0.0 && ms < 5000.0) rtts.push_back(ms);
++			}
++		}
++		std::this_thread::sleep_for(std::chrono::milliseconds(2));
++	}
++
++	auto txSt = tx.statusJson();
++	auto rxSt = rx.statusJson();
++	hn_pacer_destroy(pacer);
++	tx.stop();
++	rx.stop();
++
++	double elapsed = std::max(0.01, tEnd - tStart);
++	double goodput = (static_cast<double>(recvBytes) * 8.0) / (elapsed * 1e6);
++	double postFecLoss = (sentPkts > 0) ? std::max(0.0, 1.0 - static_cast<double>(recvPkts) / static_cast<double>(sentPkts)) : 0.0;
++	double trips = txSt.contains("qosSim") ? txSt["qosSim"]["trips"].get<double>() : 0.0;
++	double maxTuple = txSt.contains("qosSim") ? txSt["qosSim"]["maxTupleMbps"].get<double>() : 0.0;
++	uint64_t qosTx = txSt.contains("qosSim") ? txSt["qosSim"]["txPackets"].get<uint64_t>() : 0;
++	uint64_t qosPass = txSt.contains("qosSim") ? txSt["qosSim"]["passedPackets"].get<uint64_t>() : 0;
++	double preFecLoss = (qosTx > 0) ? std::max(0.0, 1.0 - static_cast<double>(qosPass) / static_cast<double>(qosTx)) : 0.0;
++	uint64_t wireBytes = txSt.value("txBytesWire", static_cast<uint64_t>(0));
++	uint64_t rawBytes = txSt.value("txBytesRaw", static_cast<uint64_t>(1));
++	double overheadPct = (rawBytes > 0) ? (100.0 * (static_cast<double>(wireBytes) / static_cast<double>(rawBytes) - 1.0)) : 0.0;
++
++	return {
++		{ "k_active", kActive },
++		{ "sent_pkts", sentPkts },
++		{ "recv_pkts", recvPkts },
++		{ "recovered_pkts", rxSt.value("rxRecoveredPkts", static_cast<uint64_t>(0)) },
++		{ "goodput_mbps", goodput },
++		{ "loss_rate", preFecLoss },
++		{ "post_fec_loss", postFecLoss },
++		{ "rtt_p50_ms", percentile(rtts, 0.50) },
++		{ "rtt_p95_ms", percentile(rtts, 0.95) },
++		{ "rtt_p99_ms", percentile(rtts, 0.99) },
++		{ "trips", trips },
++		{ "max_tuple_mbps", maxTuple },
++		{ "rotations", txSt.value("rotations", static_cast<uint64_t>(0)) },
++		{ "fec_overhead_pct", overheadPct }
++	};
++}
++
++int LoomixTransport::runSelfTest(int argc, char** argv) {
++	ensureWsaInit();
++	std::string planetPath;
++	bool doCompat = false;
++	bool doBench = false;
++	double rateMbps = 12.0;
++	double durationSec = 4.0;
++	double rttMs = 20.0;
++	double lossRate = 0.02;
++	double blockMbps = 5.0;
++	double blockDrop = 0.80;
++	std::string mode = "both";
++
++	for (int i = 1; i < argc; ++i) {
++		std::string a = argv[i];
++		if (a == "--loomix-selftest") continue;
++		if (a == "--planet" && i + 1 < argc) planetPath = argv[++i];
++		else if (a == "--compat-test") doCompat = true;
++		else if (a == "--bench") doBench = true;
++		else if (a == "--rate-mbps" && i + 1 < argc) rateMbps = std::atof(argv[++i]);
++		else if (a == "--duration" && i + 1 < argc) durationSec = std::atof(argv[++i]);
++		else if (a == "--rtt-ms" && i + 1 < argc) rttMs = std::atof(argv[++i]);
++		else if (a == "--loss" && i + 1 < argc) lossRate = std::atof(argv[++i]);
++		else if (a == "--block-mbps" && i + 1 < argc) blockMbps = std::atof(argv[++i]);
++		else if (a == "--block-drop" && i + 1 < argc) blockDrop = std::atof(argv[++i]);
++		else if (a == "--mode" && i + 1 < argc) mode = argv[++i];
++	}
++
++	if (!planetPath.empty()) {
++		auto pd = extractPlanetRootsFromFile(planetPath);
++		nlohmann::json j;
++		j["valid"] = pd.valid;
++		if (!pd.valid) j["error"] = pd.error;
++		j["world_id"] = pd.worldId;
++		j["timestamp"] = pd.timestamp;
++		j["stable_endpoints"] = pd.stableEndpoints;
++		j["signaling_urls"] = pd.signalingUrls;
++		nlohmann::json rootsArr = nlohmann::json::array();
++		for (const auto& r : pd.roots) {
++			rootsArr.push_back({
++				{ "address", r.addressHex },
++				{ "stable_endpoints", r.stableEndpoints },
++				{ "hosts", r.hosts },
++				{ "signaling_urls", r.signalingUrls }
++			});
++		}
++		j["roots"] = rootsArr;
++		std::cout << j.dump(2) << std::endl;
++		return pd.valid ? 0 : 1;
++	}
++
++	if (doCompat) {
++		return runCompatSelfTest();
++	}
++
++	if (doBench) {
++		nlohmann::json res;
++		res["config"] = {
++			{ "rate_mbps", rateMbps },
++			{ "duration_sec", durationSec },
++			{ "rtt_ms", rttMs },
++			{ "loss", lossRate },
++			{ "block_mbps", blockMbps },
++			{ "block_drop", blockDrop },
++			{ "mode", mode }
++		};
++		if (mode == "baseline" || mode == "both") {
++			res["baseline"] = runBaselineBench(rateMbps, durationSec, rttMs, lossRate, blockMbps, blockDrop);
++		}
++		if (mode == "loomix" || mode == "hysteria" || mode == "both") {
++			res["loomix"] = runLoomixBench(rateMbps, durationSec, rttMs, lossRate, blockMbps, blockDrop);
++		}
++		std::cout << res.dump(2) << std::endl;
++		return 0;
++	}
++
++	std::cerr << "Usage: --loomix-selftest [--planet <path>] [--compat-test] [--bench --rate-mbps <R> --duration <S> --rtt-ms <D> --loss <L> --block-mbps <B> --block-drop <P> --mode baseline|loomix|both]\n";
++	return 1;
++}
++
++} // namespace Loomix
++} // namespace ZeroTier
+diff --git a/ext/loomix/LoomixTransport.hpp b/ext/loomix/LoomixTransport.hpp
+new file mode 100644
+index 0000000..733780c
+--- /dev/null
++++ b/ext/loomix/LoomixTransport.hpp
+@@ -0,0 +1,197 @@
++/*
++ * Loomix Native Multi-5-Tuple UDP Transport for ZeroTierOne 1.16.2
++ *
++ * Self-contained cross-platform module (Linux gcc/g++ 13.3 & Windows MSVC v145).
++ * Zero external dependencies: uses only stdlib, Winsock2/POSIX sockets,
++ * loomix_fec_pacer.{h,c}, and ZeroTierOne's bundled World/InetAddress/json/httplib.
++ */
++
++#ifndef ZT_LOOMIX_TRANSPORT_HPP
++#define ZT_LOOMIX_TRANSPORT_HPP
++
++#include "../../node/InetAddress.hpp"
++#include "../../node/World.hpp"
++#include "../nlohmann/json.hpp"
++
++#include <atomic>
++#include <cstdint>
++#include <deque>
++#include <functional>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++
++namespace ZeroTier {
++namespace Loomix {
++
++// Wire protocol constants: LMXT v1
++static constexpr uint8_t LMXT_MAGIC[4] = { 0x4C, 0x4D, 0x58, 0x54 }; // "LMXT"
++static constexpr uint8_t LMXT_VERSION = 1;
++static constexpr size_t LMXT_HEADER_LEN = 24;
++static constexpr size_t LMXT_MASK_LEN = 48;
++static constexpr size_t LMXT_MAX_PACKET_LEN = 2048;
++static constexpr size_t LMXT_PLANET_CONTROL_MAX_BYTES = 512;
++
++enum LmxtFlags : uint8_t {
++	LMXT_FLAG_DATA       = 0x01,
++	LMXT_FLAG_PARITY     = 0x02,
++	LMXT_FLAG_INPUT_FAST = 0x04,
++	LMXT_FLAG_CAP_HELLO  = 0x08,
++	LMXT_FLAG_CAP_ACK    = 0x10,
++	LMXT_FLAG_PROBE      = 0x20,
++	LMXT_FLAG_PONG       = 0x40,
++	LMXT_FLAG_STATS_ACK  = 0x80
++};
++
++// Fixed 24-byte big-endian packed header representation (zero struct-alignment risk)
++struct LmxtHeader {
++	uint8_t ver = LMXT_VERSION;
++	uint8_t flags = 0;
++	uint32_t stripeId = 0;
++	uint8_t shardIdx = 0;
++	uint8_t k = 1;
++	uint8_t m = 0;
++	uint8_t reserved = 0;
++	uint16_t payloadLen = 0;
++	uint32_t seq = 0;
++	uint32_t tsUs = 0;
++};
++
++struct PlanetRootInfo {
++	uint64_t address = 0;
++	std::string addressHex;
++	std::vector<std::string> stableEndpoints;
++	std::vector<std::string> hosts;
++	std::vector<std::string> signalingUrls;
++};
++
++struct PlanetDiscovery {
++	uint64_t worldId = 0;
++	uint64_t timestamp = 0;
++	std::vector<PlanetRootInfo> roots;
++	std::vector<std::string> stableEndpoints;
++	std::vector<std::string> signalingUrls;
++	bool valid = false;
++	std::string error;
++};
++
++struct LoomixConfig {
++	bool enabled = true;
++	int kActive = 8;                // 4..20
++	int sWarm = 2;                  // 1..4
++	double perTupleCapMbps = 4.0;   // strictly below 5.0 Mbps ISP block threshold
++	double initialRateMbps = 12.0;
++	double minRateMbps = 2.0;
++	double maxRateMbps = 1000.0;
++	int rotateIntervalSec = 25;
++	int inputFastMaxBytes = 256;
++	int mtu = 1280;                 // 0 disables clamping
++	bool allowPlanetDataRelay = true; // true preserves SSH/fallback before P2P punch completes; set false in local.conf for strict zero-relay
++	int fecLevel = -1;              // -1 = auto, 0..3 = fixed
++
++	// Signaling (derived from Planet roots by default, zero hardcoded IPs)
++	bool signalingEnabled = true;
++	std::string signalingUrl;
++	std::string signalingScheme = "http";
++	int signalingPort = 80;
++	std::string signalingPath = "/loomix-sig";
++	int signalingIntervalSec = 15;
++	std::string signalingRoom;
++
++	// Local bind address (default 0.0.0.0; selftest uses 127.0.0.1)
++	std::string bindHost = "0.0.0.0";
++
++	// Optional built-in QoS blocking simulator (disabled by default)
++	double simBlockMbps = 0.0;
++	double simBlockedDropRate = 0.80;
++	double simCooldownSec = 60.0;
++	double simBaseLoss = 0.0;
++	double simRttMs = 0.0;
++};
++
++struct InboundPacket {
++	struct sockaddr_storage from;
++	std::vector<uint8_t> data;
++};
++
++// Pure helpers for wire format & keystream masking (also exercised by --compat-test)
++size_t packLmxtPacket(const LmxtHeader& hdr, const uint8_t* payload, size_t payloadLen, uint8_t* outBuf, size_t outCap);
++bool unpackLmxtPacket(const uint8_t* buf, size_t len, LmxtHeader& outHdr, const uint8_t*& outPayload);
++void getLmxtKeystream48(uint8_t out[LMXT_MASK_LEN]);
++
++// Private Planet root auto-discovery (zero hardcoded IPs)
++PlanetDiscovery extractPlanetRoots(const ZeroTier::World& planet,
++                                   const std::string& scheme = "http",
++                                   int port = 80,
++                                   const std::string& path = "/loomix-sig",
++                                   const std::string& explicitUrl = "");
++
++PlanetDiscovery extractPlanetRootsFromFile(const std::string& planetPath,
++                                           const std::string& scheme = "http",
++                                           int port = 80,
++                                           const std::string& path = "/loomix-sig",
++                                           const std::string& explicitUrl = "");
++
++class LoomixTransport {
++  public:
++	LoomixTransport();
++	~LoomixTransport();
++
++	LoomixTransport(const LoomixTransport&) = delete;
++	LoomixTransport& operator=(const LoomixTransport&) = delete;
++
++	void configureFromJson(const nlohmann::json& localConfig);
++	void configure(const LoomixConfig& cfg);
++	void updatePlanet(const ZeroTier::World& planet);
++	void setNodeIdentity(uint64_t nodeId, const std::string& ztIp = "");
++	void setWakeCallback(std::function<void()> cb);
++
++	bool start();
++	void stop();
++	bool isRunning() const { return _running.load(std::memory_order_relaxed); }
++	bool isEnabled() const { return _enabled.load(std::memory_order_relaxed); }
++	int configuredMtu() const { return _configuredMtu.load(std::memory_order_relaxed); }
++
++	// Returns true if LoomixTransport consumed the packet (either sent via LMXT
++	// or dropped as >512B Planet relay when allowPlanetDataRelay==false).
++	// Returns false if ZeroTier should send raw standard VL1 UDP unmodified.
++	bool trySend(const struct sockaddr_storage* addr, const void* data, unsigned int len);
++
++	// Drain decoded/RS-recovered VL1 packets into ZeroTier's main thread.
++	size_t drainInbound(std::vector<InboundPacket>& out, size_t maxPackets = 256);
++
++	// Query helper: returns true if endpoint matches any Planet root.
++	bool isPlanetEndpoint(const struct sockaddr_storage* addr) const;
++
++	// Status snapshot for GET /status and GET /loomix
++	nlohmann::json statusJson() const;
++
++	// Active pool listening ports (for diagnostics / selftest)
++	std::vector<uint16_t> activePorts() const;
++
++	// Force a Make-Before-Break port rotation (for selftest / manual control)
++	void requestRotation();
++
++	// Mark a peer endpoint as LMXT_ACTIVE directly (used by selftest)
++	void seedActivePeer(const struct sockaddr_storage& addr, const std::vector<uint16_t>& poolPorts);
++
++	// Built-in CLI self-test entry point (--loomix-selftest ...)
++	static int runSelfTest(int argc, char** argv);
++
++  private:
++	struct Impl;
++	std::unique_ptr<Impl> _impl;
++	std::atomic<bool> _running;
++	std::atomic<bool> _enabled;
++	std::atomic<int> _configuredMtu;
++};
++
++} // namespace Loomix
++} // namespace ZeroTier
++
++#endif // ZT_LOOMIX_TRANSPORT_HPP
+diff --git a/ext/loomix/loomix_fec_pacer.c b/ext/loomix/loomix_fec_pacer.c
+new file mode 100644
+index 0000000..9859143
+--- /dev/null
++++ b/ext/loomix/loomix_fec_pacer.c
+@@ -0,0 +1,1204 @@
++/*
++ * Loomix Native Data-Plane Acceleration & Phase-6 BW State Machine
++ * - Exact GF(256) Cauchy Reed-Solomon encoder/decoder (primitive poly 0x11d):
++ *     - Row 0: pure XOR (all 1s)
++ *     - Row p >= 1: c[p][s] = mul(0 ^ (16 + s), inv(p ^ (16 + s)))
++ * - 48-byte stream XOR mask helper
++ * - Microsecond GCRA pacer (QPC + timeBeginPeriod(1) + spin tail on Windows,
++ *   clock_gettime + clock_nanosleep + spin tail on Linux)
++ * - MSVC compatible (Interlocked intrinsics, no C11 <stdatomic.h> required)
++ * - Runtime SSSE3 dispatch (main binary stays x86_64 SSE2 compatible)
++ */
++
++#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
++#  define _POSIX_C_SOURCE 200809L
++#endif
++
++#include "loomix_fec_pacer.h"
++
++#include <math.h>
++#include <stdlib.h>
++#include <string.h>
++
++#if defined(_MSC_VER)
++#  define HN_RESTRICT __restrict
++#  pragma comment(lib, "winmm.lib")
++#else
++#  define HN_RESTRICT restrict
++#endif
++
++#if defined(_WIN32)
++#  ifndef WIN32_LEAN_AND_MEAN
++#    define WIN32_LEAN_AND_MEAN
++#  endif
++#  include <windows.h>
++#  include <mmsystem.h>
++#else
++#  include <time.h>
++#  include <sched.h>
++#endif
++
++#if defined(_MSC_VER)
++#  include <intrin.h>
++#  if defined(_M_X64) || defined(_M_IX86)
++#    include <tmmintrin.h>
++#    define HN_X86 1
++#    define HN_CAN_SSSE3_MSVC 1
++#    define HN_CAN_SSSE3_GNU 0
++#  else
++#    define HN_X86 0
++#    define HN_CAN_SSSE3_MSVC 0
++#    define HN_CAN_SSSE3_GNU 0
++#  endif
++#else
++#  include <stdatomic.h>
++#  if defined(__x86_64__) || defined(__i386__)
++#    include <cpuid.h>
++#    include <tmmintrin.h>
++#    define HN_X86 1
++#    define HN_CAN_SSSE3_MSVC 0
++#    define HN_CAN_SSSE3_GNU 1
++#  else
++#    define HN_X86 0
++#    define HN_CAN_SSSE3_MSVC 0
++#    define HN_CAN_SSSE3_GNU 0
++#  endif
++#endif
++
++#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
++static __inline void hn_cpu_relax(void) {
++    _mm_pause();
++}
++#elif defined(__x86_64__) || defined(__i386__)
++static inline void hn_cpu_relax(void) {
++    __asm__ __volatile__("pause" ::: "memory");
++}
++#elif defined(__aarch64__)
++static inline void hn_cpu_relax(void) {
++    __asm__ __volatile__("yield" ::: "memory");
++}
++#else
++static inline void hn_cpu_relax(void) {
++}
++#endif
++
++/* -------------------------------------------------------------------------- */
++/* GF(256) Tables (primitive polynomial 0x11d)                                */
++/* -------------------------------------------------------------------------- */
++
++static uint8_t g_gf_exp[512];
++static uint8_t g_gf_log[256];
++static uint8_t g_gf_mul[256][256];
++static uint8_t g_gf_mul_lo[256][16];
++static uint8_t g_gf_mul_hi[256][16];
++static uint8_t g_cauchy[HN_MAX_M][HN_MAX_K];
++
++#if defined(_MSC_VER)
++static volatile LONG g_init_state = 0; /* 0 = uninit, 1 = initializing, 2 = ready */
++static volatile LONG g_win_timer_refs = 0;
++static volatile LONGLONG g_qpc_freq = 0;
++#else
++static atomic_int g_init_state = 0;
++#  if defined(_WIN32)
++static atomic_int g_win_timer_refs = 0;
++static atomic_int_fast64_t g_qpc_freq = 0;
++#  endif
++#endif
++
++static int g_has_ssse3 = 0;
++
++static inline uint8_t gf_mul_scalar(uint8_t a, uint8_t b) {
++    if (a == 0 || b == 0) return 0;
++    return g_gf_mul[a][b];
++}
++
++static inline uint8_t gf_inv_scalar(uint8_t a) {
++    if (a == 0) return 0;
++    return g_gf_exp[255 - g_gf_log[a]];
++}
++
++static int detect_ssse3(void) {
++#if HN_CAN_SSSE3_MSVC
++    int info[4] = {0, 0, 0, 0};
++    __cpuid(info, 1);
++    return (info[2] & (1 << 9)) ? 1 : 0;
++#elif HN_CAN_SSSE3_GNU
++    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
++    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx)) {
++        return (ecx & bit_SSSE3) ? 1 : 0;
++    }
++    return 0;
++#else
++    return 0;
++#endif
++}
++
++static void hn_ensure_init(void) {
++#if defined(_MSC_VER)
++    if (InterlockedCompareExchange(&g_init_state, 0, 0) == 2) return;
++    if (InterlockedCompareExchange(&g_init_state, 1, 0) == 0) {
++#else
++    int st = atomic_load_explicit(&g_init_state, memory_order_acquire);
++    if (st == 2) return;
++    int expected = 0;
++    if (atomic_compare_exchange_strong_explicit(
++            &g_init_state, &expected, 1,
++            memory_order_acq_rel, memory_order_acquire)) {
++#endif
++        uint16_t x = 1;
++        for (int i = 0; i < 255; i++) {
++            g_gf_exp[i] = (uint8_t)x;
++            g_gf_log[x] = (uint8_t)i;
++            x <<= 1;
++            if (x & 0x100) x ^= 0x11D;
++        }
++        for (int i = 255; i < 512; i++) {
++            g_gf_exp[i] = g_gf_exp[i - 255];
++        }
++
++        for (int a = 0; a < 256; a++) {
++            if (a == 0) {
++                memset(g_gf_mul[0], 0, 256);
++                memset(g_gf_mul_lo[0], 0, 16);
++                memset(g_gf_mul_hi[0], 0, 16);
++                continue;
++            }
++            int la = g_gf_log[a];
++            g_gf_mul[a][0] = 0;
++            for (int b = 1; b < 256; b++) {
++                g_gf_mul[a][b] = g_gf_exp[la + g_gf_log[b]];
++            }
++            for (int n = 0; n < 16; n++) {
++                g_gf_mul_lo[a][n] = g_gf_mul[a][n];
++                g_gf_mul_hi[a][n] = g_gf_mul[a][n << 4];
++            }
++        }
++
++        /* Exact column-scaled Cauchy matrix matching src/loomix/fec.py */
++        for (int p = 0; p < HN_MAX_M; p++) {
++            if (p == 0) {
++                for (int s = 0; s < HN_MAX_K; s++) {
++                    g_cauchy[0][s] = 1;
++                }
++            } else {
++                for (int s = 0; s < HN_MAX_K; s++) {
++                    uint8_t ys = (uint8_t)(16 + s);
++                    uint8_t num = (uint8_t)(0 ^ ys);
++                    uint8_t den = (uint8_t)(p ^ ys);
++                    g_cauchy[p][s] = gf_mul_scalar(num, gf_inv_scalar(den));
++                }
++            }
++        }
++
++        g_has_ssse3 = detect_ssse3();
++#if defined(_MSC_VER)
++        InterlockedExchange(&g_init_state, 2);
++#else
++        atomic_store_explicit(&g_init_state, 2, memory_order_release);
++#endif
++    } else {
++#if defined(_MSC_VER)
++        while (InterlockedCompareExchange(&g_init_state, 0, 0) != 2) {
++            hn_cpu_relax();
++        }
++#else
++        while (atomic_load_explicit(&g_init_state, memory_order_acquire) != 2) {
++            hn_cpu_relax();
++        }
++#endif
++    }
++}
++
++int hn_has_ssse3(void) {
++    hn_ensure_init();
++    return g_has_ssse3;
++}
++
++/* -------------------------------------------------------------------------- */
++/* Vectorized XOR and GF(256) multiply-accumulate kernels                     */
++/* -------------------------------------------------------------------------- */
++
++static void xor_buf(uint8_t * HN_RESTRICT dst, const uint8_t * HN_RESTRICT src, int len) {
++    int i = 0;
++    for (; i + 8 <= len; i += 8) {
++        uint64_t a, b;
++        memcpy(&a, dst + i, 8);
++        memcpy(&b, src + i, 8);
++        a ^= b;
++        memcpy(dst + i, &a, 8);
++    }
++    for (; i < len; i++) {
++        dst[i] ^= src[i];
++    }
++}
++
++#if HN_CAN_SSSE3_MSVC
++static void gf_mul_add_ssse3(uint8_t * HN_RESTRICT dst, const uint8_t * HN_RESTRICT src,
++                             int len, uint8_t coeff) {
++    const __m128i lo_tbl = _mm_loadu_si128((const __m128i *)g_gf_mul_lo[coeff]);
++    const __m128i hi_tbl = _mm_loadu_si128((const __m128i *)g_gf_mul_hi[coeff]);
++    const __m128i mask = _mm_set1_epi8(0x0F);
++
++    int i = 0;
++    for (; i + 16 <= len; i += 16) {
++        __m128i s = _mm_loadu_si128((const __m128i *)(src + i));
++        __m128i d = _mm_loadu_si128((const __m128i *)(dst + i));
++        __m128i lo = _mm_and_si128(s, mask);
++        __m128i hi = _mm_and_si128(_mm_srli_epi16(s, 4), mask);
++        __m128i prod = _mm_xor_si128(_mm_shuffle_epi8(lo_tbl, lo),
++                                     _mm_shuffle_epi8(hi_tbl, hi));
++        _mm_storeu_si128((__m128i *)(dst + i), _mm_xor_si128(d, prod));
++    }
++    const uint8_t *tbl = g_gf_mul[coeff];
++    for (; i < len; i++) {
++        dst[i] ^= tbl[src[i]];
++    }
++}
++
++static void xor_buf_ssse3(uint8_t * HN_RESTRICT dst, const uint8_t * HN_RESTRICT src, int len) {
++    int i = 0;
++    for (; i + 16 <= len; i += 16) {
++        __m128i d = _mm_loadu_si128((const __m128i *)(dst + i));
++        __m128i s = _mm_loadu_si128((const __m128i *)(src + i));
++        _mm_storeu_si128((__m128i *)(dst + i), _mm_xor_si128(d, s));
++    }
++    for (; i < len; i++) {
++        dst[i] ^= src[i];
++    }
++}
++#elif HN_CAN_SSSE3_GNU
++__attribute__((target("ssse3")))
++static void gf_mul_add_ssse3(uint8_t * HN_RESTRICT dst, const uint8_t * HN_RESTRICT src,
++                             int len, uint8_t coeff) {
++    const __m128i lo_tbl = _mm_loadu_si128((const __m128i *)g_gf_mul_lo[coeff]);
++    const __m128i hi_tbl = _mm_loadu_si128((const __m128i *)g_gf_mul_hi[coeff]);
++    const __m128i mask = _mm_set1_epi8(0x0F);
++
++    int i = 0;
++    for (; i + 16 <= len; i += 16) {
++        __m128i s = _mm_loadu_si128((const __m128i *)(src + i));
++        __m128i d = _mm_loadu_si128((const __m128i *)(dst + i));
++        __m128i lo = _mm_and_si128(s, mask);
++        __m128i hi = _mm_and_si128(_mm_srli_epi16(s, 4), mask);
++        __m128i prod = _mm_xor_si128(_mm_shuffle_epi8(lo_tbl, lo),
++                                     _mm_shuffle_epi8(hi_tbl, hi));
++        _mm_storeu_si128((__m128i *)(dst + i), _mm_xor_si128(d, prod));
++    }
++    const uint8_t *tbl = g_gf_mul[coeff];
++    for (; i < len; i++) {
++        dst[i] ^= tbl[src[i]];
++    }
++}
++
++__attribute__((target("ssse3")))
++static void xor_buf_ssse3(uint8_t * HN_RESTRICT dst, const uint8_t * HN_RESTRICT src, int len) {
++    int i = 0;
++    for (; i + 16 <= len; i += 16) {
++        __m128i d = _mm_loadu_si128((const __m128i *)(dst + i));
++        __m128i s = _mm_loadu_si128((const __m128i *)(src + i));
++        _mm_storeu_si128((__m128i *)(dst + i), _mm_xor_si128(d, s));
++    }
++    for (; i < len; i++) {
++        dst[i] ^= src[i];
++    }
++}
++#endif
++
++static inline void hn_xor_into(uint8_t *dst, const uint8_t *src, int len) {
++#if HN_CAN_SSSE3_MSVC || HN_CAN_SSSE3_GNU
++    if (g_has_ssse3 && len >= 16) {
++        xor_buf_ssse3(dst, src, len);
++        return;
++    }
++#endif
++    xor_buf(dst, src, len);
++}
++
++static inline void hn_mul_add(uint8_t *dst, const uint8_t *src, int len, uint8_t coeff) {
++    if (coeff == 0) return;
++    if (coeff == 1) {
++        hn_xor_into(dst, src, len);
++        return;
++    }
++#if HN_CAN_SSSE3_MSVC || HN_CAN_SSSE3_GNU
++    if (g_has_ssse3 && len >= 16) {
++        gf_mul_add_ssse3(dst, src, len, coeff);
++        return;
++    }
++#endif
++    const uint8_t *tbl = g_gf_mul[coeff];
++    for (int i = 0; i < len; i++) {
++        dst[i] ^= tbl[src[i]];
++    }
++}
++
++/* Gaussian-Jordan inversion over GF(256) for square k x k matrix (k <= 16). */
++static int gf_invert_matrix(const uint8_t in[HN_MAX_K][HN_MAX_K],
++                            uint8_t out[HN_MAX_K][HN_MAX_K], int k) {
++    uint8_t aug[HN_MAX_K][HN_MAX_K * 2];
++    for (int r = 0; r < k; r++) {
++        for (int c = 0; c < k; c++) {
++            aug[r][c] = in[r][c];
++            aug[r][k + c] = (r == c) ? 1 : 0;
++        }
++    }
++    for (int col = 0; col < k; col++) {
++        int pivot = -1;
++        for (int r = col; r < k; r++) {
++            if (aug[r][col] != 0) {
++                pivot = r;
++                break;
++            }
++        }
++        if (pivot < 0) return -1;
++        if (pivot != col) {
++            for (int c = col; c < 2 * k; c++) {
++                uint8_t tmp = aug[col][c];
++                aug[col][c] = aug[pivot][c];
++                aug[pivot][c] = tmp;
++            }
++        }
++        uint8_t pv = aug[col][col];
++        if (pv != 1) {
++            uint8_t inv_pv = gf_inv_scalar(pv);
++            const uint8_t *tbl = g_gf_mul[inv_pv];
++            for (int c = col; c < 2 * k; c++) {
++                aug[col][c] = tbl[aug[col][c]];
++            }
++        }
++        for (int r = 0; r < k; r++) {
++            if (r == col) continue;
++            uint8_t factor = aug[r][col];
++            if (factor != 0) {
++                const uint8_t *tbl = g_gf_mul[factor];
++                for (int c = col; c < 2 * k; c++) {
++                    aug[r][c] ^= tbl[aug[col][c]];
++                }
++            }
++        }
++    }
++    for (int r = 0; r < k; r++) {
++        memcpy(out[r], &aug[r][k], (size_t)k);
++    }
++    return 0;
++}
++
++/* -------------------------------------------------------------------------- */
++/* Exported FEC & Mask API                                                    */
++/* -------------------------------------------------------------------------- */
++
++int hn_rs_encode(const uint8_t *src_flat, int k, int m, int pkt_len,
++                 uint8_t *parity_flat) {
++    if (!src_flat || k < 1 || k > HN_MAX_K || m < 0 || m > HN_MAX_M || pkt_len < 0) {
++        return -1;
++    }
++    if (m == 0 || pkt_len == 0) return 0;
++    if (!parity_flat) return -1;
++
++    hn_ensure_init();
++
++    /* Row 0: pure XOR fast path */
++    uint8_t *p0 = parity_flat;
++    memcpy(p0, src_flat, (size_t)pkt_len);
++    for (int s = 1; s < k; s++) {
++        hn_xor_into(p0, src_flat + (size_t)s * (size_t)pkt_len, pkt_len);
++    }
++
++    /* Rows 1..m-1: column-scaled Cauchy GF(256) */
++    for (int p = 1; p < m; p++) {
++        uint8_t *dst = parity_flat + (size_t)p * (size_t)pkt_len;
++        const uint8_t *coeffs = g_cauchy[p];
++        memset(dst, 0, (size_t)pkt_len);
++        for (int s = 0; s < k; s++) {
++            hn_mul_add(dst, src_flat + (size_t)s * (size_t)pkt_len, pkt_len, coeffs[s]);
++        }
++    }
++    return 0;
++}
++
++int hn_rs_decode(uint8_t *src_flat, const uint8_t *src_present,
++                 const uint8_t *par_flat, const uint8_t *par_present,
++                 int k, int m, int pkt_len) {
++    if (!src_flat || !src_present || k < 1 || k > HN_MAX_K ||
++        m < 0 || m > HN_MAX_M || pkt_len < 0) {
++        return -1;
++    }
++
++    hn_ensure_init();
++
++    int missing[HN_MAX_K];
++    int num_miss = 0;
++    for (int s = 0; s < k; s++) {
++        if (!src_present[s]) {
++            missing[num_miss++] = s;
++        }
++    }
++    if (num_miss == 0) return 0;
++    if (m == 0 || !par_flat || !par_present) return -1;
++
++    int chosen_p[HN_MAX_M];
++    int num_par = 0;
++    for (int p = 0; p < m && num_par < num_miss; p++) {
++        if (par_present[p]) {
++            chosen_p[num_par++] = p;
++        }
++    }
++    if (num_par < num_miss) return -1;
++
++    if (pkt_len == 0) return num_miss;
++
++    /* Single-erasure XOR fast path when parity row 0 is present */
++    if (num_miss == 1 && par_present[0]) {
++        int miss_idx = missing[0];
++        uint8_t *dst = src_flat + (size_t)miss_idx * (size_t)pkt_len;
++        memcpy(dst, par_flat, (size_t)pkt_len);
++        for (int s = 0; s < k; s++) {
++            if (src_present[s]) {
++                hn_xor_into(dst, src_flat + (size_t)s * (size_t)pkt_len, pkt_len);
++            }
++        }
++        return 1;
++    }
++
++    if (k <= 0 || k > 16 || pkt_len <= 0 || pkt_len > 65536) return -1;
++    if (num_miss <= 0 || num_miss > HN_MAX_K) return -1;
++    size_t rhs_bytes = (size_t)num_miss * (size_t)pkt_len;
++    if (rhs_bytes == 0 || rhs_bytes > (size_t)HN_MAX_K * 65536U) return -1;
++    uint8_t stack_rhs[32768];
++    uint8_t *rhs = (rhs_bytes <= sizeof(stack_rhs)) ? stack_rhs : (uint8_t *)malloc(rhs_bytes);
++    if (!rhs) return -1;
++
++    uint8_t mat[HN_MAX_K][HN_MAX_K];
++    uint8_t inv[HN_MAX_K][HN_MAX_K];
++
++    for (int r = 0; r < num_miss; r++) {
++        int p_idx = chosen_p[r];
++        const uint8_t *coeffs = g_cauchy[p_idx];
++        uint8_t *rhs_row = rhs + (size_t)r * (size_t)pkt_len;
++        memcpy(rhs_row, par_flat + (size_t)p_idx * (size_t)pkt_len, (size_t)pkt_len);
++        for (int s = 0; s < k; s++) {
++            if (src_present[s]) {
++                hn_mul_add(rhs_row, src_flat + (size_t)s * (size_t)pkt_len,
++                           pkt_len, coeffs[s]);
++            }
++        }
++        for (int c = 0; c < num_miss; c++) {
++            mat[r][c] = coeffs[missing[c]];
++        }
++    }
++
++    if (gf_invert_matrix(mat, inv, num_miss) != 0) {
++        if (rhs != stack_rhs) free(rhs);
++        return -1;
++    }
++
++    for (int r = 0; r < num_miss; r++) {
++        uint8_t *dst = src_flat + (size_t)missing[r] * (size_t)pkt_len;
++        memset(dst, 0, (size_t)pkt_len);
++        for (int c = 0; c < num_miss; c++) {
++            hn_mul_add(dst, rhs + (size_t)c * (size_t)pkt_len, pkt_len, inv[r][c]);
++        }
++    }
++
++    if (rhs != stack_rhs) free(rhs);
++    return num_miss;
++}
++
++void hn_xor_mask_48(uint8_t *buf, int len, const uint8_t *keystream) {
++    if (!buf || !keystream || len <= 0) return;
++    int n = (len < 48) ? len : 48;
++    int i = 0;
++    for (; i + 8 <= n; i += 8) {
++        uint64_t a, b;
++        memcpy(&a, buf + i, 8);
++        memcpy(&b, keystream + i, 8);
++        a ^= b;
++        memcpy(buf + i, &a, 8);
++    }
++    for (; i < n; i++) {
++        buf[i] ^= keystream[i];
++    }
++}
++
++/* -------------------------------------------------------------------------- */
++/* Native Microsecond GCRA Pacer                                              */
++/* -------------------------------------------------------------------------- */
++
++#if defined(_WIN32)
++static void hn_timer_acquire(void) {
++#if defined(_MSC_VER)
++    if (InterlockedIncrement(&g_win_timer_refs) == 1) {
++        timeBeginPeriod(1);
++    }
++#else
++    if (atomic_fetch_add_explicit(&g_win_timer_refs, 1, memory_order_acq_rel) == 0) {
++        timeBeginPeriod(1);
++    }
++#endif
++}
++
++static void hn_timer_release(void) {
++#if defined(_MSC_VER)
++    if (InterlockedDecrement(&g_win_timer_refs) == 0) {
++        timeEndPeriod(1);
++    }
++#else
++    if (atomic_fetch_sub_explicit(&g_win_timer_refs, 1, memory_order_acq_rel) == 1) {
++        timeEndPeriod(1);
++    }
++#endif
++}
++
++int64_t hn_now_ns(void) {
++#if defined(_MSC_VER)
++    LONGLONG freq = InterlockedCompareExchange64(&g_qpc_freq, 0, 0);
++    if (freq == 0) {
++        LARGE_INTEGER f;
++        QueryPerformanceFrequency(&f);
++        freq = f.QuadPart;
++        InterlockedExchange64(&g_qpc_freq, freq);
++    }
++#else
++    int64_t freq = atomic_load_explicit(&g_qpc_freq, memory_order_relaxed);
++    if (freq == 0) {
++        LARGE_INTEGER f;
++        QueryPerformanceFrequency(&f);
++        freq = (int64_t)f.QuadPart;
++        atomic_store_explicit(&g_qpc_freq, freq, memory_order_relaxed);
++    }
++#endif
++    LARGE_INTEGER c;
++    QueryPerformanceCounter(&c);
++    int64_t sec = (int64_t)(c.QuadPart / freq);
++    int64_t rem = (int64_t)(c.QuadPart % freq);
++    return sec * 1000000000LL + (rem * 1000000000LL) / freq;
++}
++
++void hn_sleep_until_ns(int64_t target_ns) {
++    for (;;) {
++        int64_t now = hn_now_ns();
++        int64_t rem = target_ns - now;
++        if (rem <= 0) break;
++        if (rem > 1500000LL) {
++            DWORD ms = (DWORD)((rem - 1000000LL) / 1000000LL);
++            if (ms < 1) ms = 1;
++            Sleep(ms);
++        } else if (rem > 300000LL) {
++            SwitchToThread();
++        } else {
++            hn_cpu_relax();
++        }
++    }
++}
++#else
++static void hn_timer_acquire(void) {}
++static void hn_timer_release(void) {}
++
++int64_t hn_now_ns(void) {
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
++}
++
++void hn_sleep_until_ns(int64_t target_ns) {
++    int64_t sleep_target = target_ns - 250000LL;
++    int64_t now = hn_now_ns();
++    if (sleep_target > now) {
++        struct timespec ts;
++        ts.tv_sec = (time_t)(sleep_target / 1000000000LL);
++        ts.tv_nsec = (long)(sleep_target % 1000000000LL);
++        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
++    }
++    while (hn_now_ns() < target_ns) {
++        hn_cpu_relax();
++    }
++}
++#endif
++
++typedef struct hn_pacer {
++    double rate_mbps;
++    int burst_pkts;
++    int ref_bytes;
++    int64_t burst_offset_ns;
++    int64_t tat_ns;
++} hn_pacer_t;
++
++static void hn_pacer_recalc(hn_pacer_t *p) {
++    if (p->rate_mbps < 0.01) p->rate_mbps = 0.01;
++    if (p->burst_pkts < 1) p->burst_pkts = 1;
++    if (p->ref_bytes < 64) p->ref_bytes = 64;
++    double ref_emission_ns = ((double)p->ref_bytes * 8.0 * 1000.0) / p->rate_mbps;
++    p->burst_offset_ns = (int64_t)(ref_emission_ns * (double)p->burst_pkts);
++}
++
++void *hn_pacer_create(double rate_mbps, int burst_pkts, int ref_bytes) {
++    hn_pacer_t *p = (hn_pacer_t *)calloc(1, sizeof(hn_pacer_t));
++    if (!p) return NULL;
++    hn_timer_acquire();
++    p->rate_mbps = (rate_mbps < 0.01) ? 0.01 : rate_mbps;
++    p->burst_pkts = (burst_pkts < 1) ? 1 : burst_pkts;
++    p->ref_bytes = (ref_bytes < 64) ? 64 : ref_bytes;
++    hn_pacer_recalc(p);
++    p->tat_ns = hn_now_ns();
++    return p;
++}
++
++void hn_pacer_set_rate(void *h, double rate_mbps) {
++    if (!h) return;
++    hn_pacer_t *p = (hn_pacer_t *)h;
++    p->rate_mbps = (rate_mbps < 0.01) ? 0.01 : rate_mbps;
++    hn_pacer_recalc(p);
++    int64_t now = hn_now_ns();
++    int64_t ref_em = (int64_t)(((double)p->ref_bytes * 8.0 * 1000.0) / p->rate_mbps);
++    int64_t max_tat = now + p->burst_offset_ns + ref_em;
++    if (p->tat_ns > max_tat) {
++        p->tat_ns = max_tat;
++    }
++}
++
++int64_t hn_pacer_reserve_wait_ns(void *h, int pkt_bytes) {
++    if (!h || pkt_bytes <= 0) return 0;
++    hn_pacer_t *p = (hn_pacer_t *)h;
++    int64_t now = hn_now_ns();
++    int64_t emission_ns = (int64_t)(((double)pkt_bytes * 8.0 * 1000.0) / p->rate_mbps + 0.5);
++    int64_t base = (p->tat_ns > now) ? p->tat_ns : now;
++    int64_t new_tat = base + emission_ns;
++    int64_t allow_at = new_tat - p->burst_offset_ns;
++    int64_t wait_ns = allow_at - now;
++    p->tat_ns = new_tat;
++    return (wait_ns > 0) ? wait_ns : 0;
++}
++
++double hn_pacer_reserve(void *h, int pkt_bytes) {
++    int64_t wait_ns = hn_pacer_reserve_wait_ns(h, pkt_bytes);
++    return (wait_ns > 0) ? ((double)wait_ns * 1e-9) : 0.0;
++}
++
++double hn_pacer_pace(void *h, int pkt_bytes) {
++    if (!h || pkt_bytes <= 0) return 0.0;
++    hn_pacer_t *p = (hn_pacer_t *)h;
++    int64_t now = hn_now_ns();
++    int64_t emission_ns = (int64_t)(((double)pkt_bytes * 8.0 * 1000.0) / p->rate_mbps + 0.5);
++    int64_t base = (p->tat_ns > now) ? p->tat_ns : now;
++    int64_t new_tat = base + emission_ns;
++    int64_t allow_at = new_tat - p->burst_offset_ns;
++    int64_t wait_ns = allow_at - now;
++    p->tat_ns = new_tat;
++    if (wait_ns > 0) {
++        hn_sleep_until_ns(allow_at);
++        return (double)wait_ns * 1e-9;
++    }
++    return 0.0;
++}
++
++void hn_pacer_destroy(void *h) {
++    if (!h) return;
++    free(h);
++    hn_timer_release();
++}
++
++/* -------------------------------------------------------------------------- */
++/* Phase-6 Bidirectional Loss-Decoupled Adaptive Bandwidth State Machine      */
++/* -------------------------------------------------------------------------- */
++
++static inline double hn_clamp_d(double v, double lo, double hi) {
++    if (v < lo) return lo;
++    if (v > hi) return hi;
++    return v;
++}
++
++double hn_bw_fec_redundancy(int level) {
++    switch (level) {
++        case 0: return 0.00;
++        case 1: return 0.10;
++        case 2: return 0.25;
++        case 3: return 0.40;
++        default: return (level < 0) ? 0.00 : 0.40;
++    }
++}
++
++const char *hn_bw_phase_name(hn_bw_phase_t phase) {
++    switch (phase) {
++        case HN_BW_STARTUP:  return "STARTUP";
++        case HN_BW_DRAIN:    return "DRAIN";
++        case HN_BW_CRUISE:   return "CRUISE";
++        case HN_BW_PROBE_BW: return "PROBE_BW";
++        default:             return "UNKNOWN";
++    }
++}
++
++void hn_bw_init(hn_bw_ctrl_t *c,
++                double initial_mbps,
++                double min_mbps,
++                double max_mbps,
++                double encap_overhead,
++                double per_tuple_limit_mbps,
++                int k_min,
++                int k_max) {
++    memset(c, 0, sizeof(*c));
++    c->min_mbps = (min_mbps < 0.1) ? 0.1 : min_mbps;
++    c->max_mbps = (max_mbps < c->min_mbps) ? c->min_mbps : max_mbps;
++    c->initial_mbps = hn_clamp_d(initial_mbps, c->min_mbps, c->max_mbps);
++    c->encap_overhead = (encap_overhead < 1.0) ? 1.0 : encap_overhead;
++    c->per_tuple_limit_mbps = (per_tuple_limit_mbps < 0.1) ? 0.1 : per_tuple_limit_mbps;
++    c->k_min = (k_min < 1) ? 1 : k_min;
++    c->k_max = (k_max < c->k_min) ? c->k_min : k_max;
++    c->drain_dq_ms = 3.5;
++    c->backoff_dq_ms = 6.0;
++    c->probe_interval_sec = 5.0;
++    c->min_owd_window_sec = 15.0;
++    c->owd_bucket_sec = 0.25;
++    c->drain_timeout_sec = 0.45;
++    c->clamp_cooldown_sec = 0.50;
++    c->fec_gate_hold_sec = 3.0;
++    c->probe_duration_sec = 0.40;
++    c->min_video_mbps = 1.0;
++    c->dq_ewma_alpha = 0.50;
++    c->startup_gain = 1.28;
++
++    c->phase = HN_BW_STARTUP;
++    c->c_est_mbps = c->initial_mbps;
++    c->wire_budget_mbps = c->initial_mbps;
++    c->probe_rate_mbps = c->initial_mbps;
++    c->probe_base_c_est = c->initial_mbps;
++    c->probe_rate_internal = c->initial_mbps;
++    c->fec_level = 1;
++    c->fec_redundancy = hn_bw_fec_redundancy(1);
++    c->policer_ignore_until = -1e18;
++    c->fec_gate_until = -1e18;
++}
++
++void hn_bw_reset(hn_bw_ctrl_t *c, double initial_mbps, double now_sec) {
++    if (initial_mbps > 0.0) {
++        c->initial_mbps = hn_clamp_d(initial_mbps, c->min_mbps, c->max_mbps);
++    }
++    c->phase = HN_BW_STARTUP;
++    c->c_est_mbps = c->initial_mbps;
++    c->wire_budget_mbps = c->initial_mbps;
++    c->probe_rate_mbps = c->initial_mbps;
++    c->min_owd_ms = 0.0;
++    c->has_min_owd = 0;
++    c->last_dq_ms = 0.0;
++    c->last_clean_delivery_mbps = 0.0;
++    c->is_congested = 0;
++    c->congestion_events = 0;
++    c->probe_success_events = 0;
++    c->updates = 0;
++    c->fec_level = 1;
++    c->fec_redundancy = hn_bw_fec_redundancy(1);
++    c->owd_count = 0;
++    c->dq_initialized = 0;
++    c->initialized_ts = 1;
++    c->phase_entered_at = now_sec;
++    c->last_probe_at = now_sec;
++    c->probe_started_at = now_sec;
++    c->probe_base_c_est = c->initial_mbps;
++    c->probe_base_delivery = 0.0;
++    c->probe_peak_delivery = 0.0;
++    c->probe_rate_internal = c->initial_mbps;
++    c->startup_best_delivery = 0.0;
++    c->startup_max_clean_delivery = 0.0;
++    c->startup_last_offered = 0.0;
++    c->has_startup_step = 0;
++    c->startup_last_step_ts = 0.0;
++    c->plateau_rounds = 0;
++    c->has_last_clamp = 0;
++    c->last_clamp_ts = 0.0;
++    c->policer_ignore_until = -1e18;
++    c->fec_gate_until = -1e18;
++}
++
++static void hn_bw_update_owd(hn_bw_ctrl_t *c, double owd_ms, double ts,
++                             double *raw_dq_out, double *ewma_dq_out) {
++    double owd = (owd_ms < 0.0) ? 0.0 : owd_ms;
++    int64_t bucket = (int64_t)(ts / c->owd_bucket_sec);
++    int max_age = (int)ceil(c->min_owd_window_sec / c->owd_bucket_sec);
++    if (max_age < 1) max_age = 1;
++    int64_t cutoff = bucket - max_age;
++
++    /* Drop expired buckets */
++    int keep_from = 0;
++    while (keep_from < c->owd_count && c->owd_buckets[keep_from].bucket_idx < cutoff) {
++        keep_from++;
++    }
++    if (keep_from > 0) {
++        int new_cnt = c->owd_count - keep_from;
++        if (new_cnt > 0) {
++            memmove(&c->owd_buckets[0], &c->owd_buckets[keep_from],
++                    (size_t)new_cnt * sizeof(hn_owd_bucket_t));
++        }
++        c->owd_count = new_cnt;
++    }
++
++    if (c->owd_count > 0 && bucket == c->owd_buckets[c->owd_count - 1].bucket_idx) {
++        if (owd < c->owd_buckets[c->owd_count - 1].min_owd_ms) {
++            c->owd_buckets[c->owd_count - 1].min_owd_ms = owd;
++        }
++    } else if (c->owd_count > 0 && bucket < c->owd_buckets[c->owd_count - 1].bucket_idx) {
++        int updated = 0;
++        for (int i = c->owd_count - 1; i >= 0; i--) {
++            if (c->owd_buckets[i].bucket_idx == bucket) {
++                if (owd < c->owd_buckets[i].min_owd_ms) {
++                    c->owd_buckets[i].min_owd_ms = owd;
++                }
++                updated = 1;
++                break;
++            }
++        }
++        if (!updated && owd < c->owd_buckets[c->owd_count - 1].min_owd_ms) {
++            c->owd_buckets[c->owd_count - 1].min_owd_ms = owd;
++        }
++    } else {
++        if (c->owd_count >= HN_OWD_MAX_BUCKETS) {
++            memmove(&c->owd_buckets[0], &c->owd_buckets[1],
++                    (size_t)(HN_OWD_MAX_BUCKETS - 1) * sizeof(hn_owd_bucket_t));
++            c->owd_count = HN_OWD_MAX_BUCKETS - 1;
++        }
++        c->owd_buckets[c->owd_count].bucket_idx = bucket;
++        c->owd_buckets[c->owd_count].min_owd_ms = owd;
++        c->owd_count++;
++    }
++
++    double min_owd = c->owd_buckets[0].min_owd_ms;
++    for (int i = 1; i < c->owd_count; i++) {
++        if (c->owd_buckets[i].min_owd_ms < min_owd) {
++            min_owd = c->owd_buckets[i].min_owd_ms;
++        }
++    }
++    c->min_owd_ms = min_owd;
++    c->has_min_owd = 1;
++
++    double raw_dq = (owd > min_owd) ? (owd - min_owd) : 0.0;
++    if (!c->dq_initialized) {
++        c->last_dq_ms = raw_dq;
++        c->dq_initialized = 1;
++    } else {
++        double a = c->dq_ewma_alpha;
++        c->last_dq_ms = a * raw_dq + (1.0 - a) * c->last_dq_ms;
++    }
++    *raw_dq_out = raw_dq;
++    *ewma_dq_out = c->last_dq_ms;
++}
++
++static int hn_bw_clamp_congestion(hn_bw_ctrl_t *c, double delivery_mbps,
++                                  double ts, int severe, int policer) {
++    if (c->has_last_clamp && (ts - c->last_clamp_ts) < (c->clamp_cooldown_sec - 1e-6)) {
++        return 0;
++    }
++    double deliv_cap, decay_floor;
++    if (policer) {
++        deliv_cap = delivery_mbps * 0.92;
++        decay_floor = c->c_est_mbps * 0.72;
++    } else {
++        deliv_cap = delivery_mbps * (severe ? 0.94 : 0.96);
++        decay_floor = c->c_est_mbps * (severe ? 0.75 : 0.80);
++    }
++    double target = (deliv_cap > decay_floor) ? deliv_cap : decay_floor;
++    if (target < c->c_est_mbps) {
++        c->c_est_mbps = (target < c->min_mbps) ? c->min_mbps : target;
++    }
++    c->has_last_clamp = 1;
++    c->last_clamp_ts = ts;
++    return 1;
++}
++
++static void hn_bw_enter_drain(hn_bw_ctrl_t *c, double ts) {
++    c->phase = HN_BW_DRAIN;
++    c->phase_entered_at = ts;
++}
++
++static void hn_bw_enter_cruise(hn_bw_ctrl_t *c, double ts) {
++    c->phase = HN_BW_CRUISE;
++    c->phase_entered_at = ts;
++    c->last_probe_at = ts;
++}
++
++static void hn_bw_enter_probe(hn_bw_ctrl_t *c, double ts, double base_delivery) {
++    c->phase = HN_BW_PROBE_BW;
++    c->phase_entered_at = ts;
++    c->probe_started_at = ts;
++    c->probe_base_c_est = c->c_est_mbps;
++    c->probe_base_delivery = (base_delivery > 0.0) ? base_delivery : 0.0;
++    c->probe_peak_delivery = 0.0;
++    c->probe_rate_internal = hn_clamp_d(c->c_est_mbps * 1.25, c->min_mbps, c->max_mbps);
++}
++
++static int hn_select_fec_level(double loss, int corr, int fec_gated, int forced) {
++    if (forced >= 0 && forced <= 3) {
++        return forced;
++    }
++    int lvl = 0;
++    if (corr) {
++        lvl = (loss >= 0.15) ? 2 : 1;
++    } else if (loss >= 0.20) {
++        lvl = 3;
++    } else if (loss >= 0.08) {
++        lvl = 2;
++    } else if (loss >= 0.015) {
++        lvl = 1;
++    } else {
++        lvl = 0;
++    }
++    if (fec_gated && lvl > 2) {
++        lvl = 2;
++    }
++    return lvl;
++}
++
++void hn_bw_update(hn_bw_ctrl_t *c,
++                  double delivery_mbps,
++                  double offered_mbps,
++                  double owd_ms,
++                  double loss_rate,
++                  double active_load,
++                  double correlated_loss_ratio,
++                  int forced_fec_level,
++                  double now_sec,
++                  hn_bw_decision_t *out) {
++    if (!c || !out) return;
++    if (!c->initialized_ts) {
++        c->initialized_ts = 1;
++        c->phase_entered_at = now_sec;
++        c->last_probe_at = now_sec;
++    }
++    c->updates++;
++
++    double delivery = (delivery_mbps > 0.0) ? delivery_mbps : 0.0;
++    double offered = (offered_mbps > 0.0) ? offered_mbps : 0.0;
++    double loss = hn_clamp_d(loss_rate, 0.0, 1.0);
++    double load = hn_clamp_d(active_load, 0.0, 2.0);
++    int corr = (correlated_loss_ratio >= 0.50) ? 1 : 0;
++
++    double raw_dq = 0.0, dq_ms = 0.0;
++    hn_bw_update_owd(c, owd_ms, now_sec, &raw_dq, &dq_ms);
++
++    /* active_load >= 0.50 anti-collapse guard */
++    int has_active_load = (load >= 0.50) ? 1 : 0;
++    int stale_loss_ignored = (now_sec < c->policer_ignore_until) ? 1 : 0;
++
++    int policer_by_loss = (!stale_loss_ignored)
++        && has_active_load
++        && (loss >= 0.40)
++        && (offered >= 0.85 * c->c_est_mbps)
++        && (delivery < 0.75 * offered);
++
++    int early_policer_by_loss = (!stale_loss_ignored)
++        && has_active_load
++        && (loss >= 0.25)
++        && (offered >= 0.85 * c->c_est_mbps)
++        && (delivery < 0.80 * offered);
++
++    int policer_congested = (corr && has_active_load) || policer_by_loss;
++    int queue_congested = (has_active_load && dq_ms >= c->drain_dq_ms) || policer_congested;
++    int severe_congested = (has_active_load && dq_ms >= c->backoff_dq_ms) || (corr && dq_ms >= c->drain_dq_ms);
++
++    double sat_loss = (loss < 0.35) ? loss : 0.35;
++    double sat_denom = (1.0 - sat_loss);
++    if (sat_denom < 0.65) sat_denom = 0.65;
++    double est_wire_delivery = delivery / sat_denom;
++    int throughput_saturated = has_active_load && (offered > 0.0) && (
++        est_wire_delivery < 0.92 * offered
++        || (offered >= c->c_est_mbps * 0.80 && est_wire_delivery < 0.96 * offered)
++    );
++    double deep_q_thresh = (c->backoff_dq_ms * 2.0 > 12.0) ? (c->backoff_dq_ms * 2.0) : 12.0;
++    int deep_queue_saturated = has_active_load && (offered >= c->c_est_mbps * 0.80) && (dq_ms >= deep_q_thresh);
++    int saturated = throughput_saturated || deep_queue_saturated;
++
++    double clean_delivery = delivery;
++    if (dq_ms < 2.0 && raw_dq < 2.0 && !corr && loss < 0.40) {
++        double ld = 1.0 - sat_loss;
++        if (ld < 0.50) ld = 0.50;
++        double est = delivery / ld;
++        if (offered > 0.0 && est > offered * 1.15) est = offered * 1.15;
++        clean_delivery = est;
++    }
++    c->last_clean_delivery_mbps = clean_delivery;
++
++    int early_policer_triggered = 0;
++    if (c->phase == HN_BW_STARTUP) {
++        if (queue_congested) {
++            c->congestion_events++;
++            if (policer_by_loss || (corr && has_active_load && (saturated || loss >= 0.20))) {
++                if (hn_bw_clamp_congestion(c, delivery, now_sec, 0, 1) && policer_by_loss) {
++                    c->policer_ignore_until = now_sec + 2.0 * c->drain_timeout_sec;
++                }
++            } else if (saturated) {
++                hn_bw_clamp_congestion(c, delivery, now_sec, severe_congested, 0);
++            }
++            hn_bw_enter_drain(c, now_sec);
++        } else if (early_policer_by_loss) {
++            c->congestion_events++;
++            double v = delivery * 0.95;
++            c->c_est_mbps = (v < c->min_mbps) ? c->min_mbps : v;
++            c->has_last_clamp = 1;
++            c->last_clamp_ts = now_sec;
++            c->policer_ignore_until = now_sec + 2.0 * c->drain_timeout_sec;
++            early_policer_triggered = 1;
++            hn_bw_enter_drain(c, now_sec);
++        } else {
++            if (!corr && dq_ms < 2.0 && raw_dq < 2.0 && loss < 0.25) {
++                double anchor = (loss < 0.15) ? clean_delivery : delivery;
++                if (anchor > c->startup_max_clean_delivery) {
++                    c->startup_max_clean_delivery = anchor;
++                }
++            }
++            int offered_rose = (c->startup_last_offered > 0.0 && offered >= c->startup_last_offered * 1.05);
++            if (c->startup_best_delivery <= 0.0) {
++                c->startup_best_delivery = clean_delivery;
++                c->plateau_rounds = 0;
++            } else if (clean_delivery >= c->startup_best_delivery * 1.12) {
++                c->startup_best_delivery = clean_delivery;
++                c->plateau_rounds = 0;
++            } else if (has_active_load && (offered_rose || offered > c->startup_best_delivery * 1.25)) {
++                c->plateau_rounds++;
++            }
++            if (offered > c->startup_last_offered) {
++                c->startup_last_offered = offered;
++            }
++
++            if (c->plateau_rounds >= 3) {
++                double est = (c->startup_best_delivery > delivery) ? c->startup_best_delivery : delivery;
++                if (est > 0.0 && est < c->c_est_mbps) {
++                    c->c_est_mbps = hn_clamp_d(est, c->min_mbps, c->max_mbps);
++                }
++                hn_bw_enter_drain(c, now_sec);
++            } else if (c->c_est_mbps >= c->max_mbps * 0.999) {
++                c->c_est_mbps = c->max_mbps;
++                hn_bw_enter_drain(c, now_sec);
++            } else {
++                double rtt_est_sec = 2.0 * (c->has_min_owd ? c->min_owd_ms : 0.0) / 1000.0;
++                double step_interval = 1.5 * rtt_est_sec;
++                if (step_interval < 0.12) step_interval = 0.12;
++                int can_step = (!c->has_startup_step) || ((now_sec - c->startup_last_step_ts) >= (step_interval - 1e-6));
++                if (can_step && (offered >= c->c_est_mbps * 0.80 || clean_delivery >= c->c_est_mbps * 0.80)) {
++                    double base_est = (c->c_est_mbps > clean_delivery) ? c->c_est_mbps : clean_delivery;
++                    double next = base_est * c->startup_gain;
++                    if (c->startup_max_clean_delivery > 0.0 && loss >= 0.15) {
++                        double ceiling = c->startup_max_clean_delivery * 1.25;
++                        if (next > ceiling) next = ceiling;
++                    }
++                    c->c_est_mbps = hn_clamp_d(next, c->min_mbps, c->max_mbps);
++                    c->has_startup_step = 1;
++                    c->startup_last_step_ts = now_sec;
++                }
++                if (c->c_est_mbps >= c->max_mbps * 0.999) {
++                    c->c_est_mbps = c->max_mbps;
++                    hn_bw_enter_drain(c, now_sec);
++                }
++            }
++        }
++    } else if (c->phase == HN_BW_DRAIN) {
++        if ((dq_ms < 1.5 && !corr) || (now_sec - c->phase_entered_at) >= c->drain_timeout_sec) {
++            hn_bw_enter_cruise(c, now_sec);
++        }
++    } else if (c->phase == HN_BW_CRUISE) {
++        if (queue_congested) {
++            c->congestion_events++;
++            if (policer_by_loss || (corr && has_active_load && (saturated || loss >= 0.20))) {
++                if (hn_bw_clamp_congestion(c, delivery, now_sec, 0, 1) && policer_by_loss) {
++                    c->policer_ignore_until = now_sec + 2.0 * c->drain_timeout_sec;
++                }
++            } else if (saturated) {
++                hn_bw_clamp_congestion(c, delivery, now_sec, severe_congested, 0);
++            }
++            hn_bw_enter_drain(c, now_sec);
++        } else if ((now_sec - c->last_probe_at) >= c->probe_interval_sec
++                   && c->c_est_mbps < c->max_mbps * 0.99) {
++            hn_bw_enter_probe(c, now_sec, clean_delivery);
++        }
++    } else if (c->phase == HN_BW_PROBE_BW) {
++        if (queue_congested) {
++            c->congestion_events++;
++            if (policer_by_loss || (corr && has_active_load && (saturated || loss >= 0.20))) {
++                if (hn_bw_clamp_congestion(c, delivery, now_sec, 0, 1) && policer_by_loss) {
++                    c->policer_ignore_until = now_sec + 2.0 * c->drain_timeout_sec;
++                }
++            } else if (saturated) {
++                hn_bw_clamp_congestion(c, delivery, now_sec, severe_congested, 0);
++            }
++            hn_bw_enter_drain(c, now_sec);
++        } else {
++            if (dq_ms < 3.0 && clean_delivery > c->probe_peak_delivery) {
++                c->probe_peak_delivery = clean_delivery;
++            }
++            if ((now_sec - c->probe_started_at) >= c->probe_duration_sec) {
++                double probe_ref = (c->probe_base_c_est > c->probe_base_delivery)
++                                       ? c->probe_base_c_est : c->probe_base_delivery;
++                int sender_pushed = (offered >= c->probe_rate_internal * 0.80);
++                if (dq_ms < 3.0 && sender_pushed && probe_ref > 0.0
++                    && c->probe_peak_delivery >= probe_ref * 1.08) {
++                    double promoted = (c->c_est_mbps > c->probe_peak_delivery)
++                                          ? c->c_est_mbps : c->probe_peak_delivery;
++                    c->c_est_mbps = hn_clamp_d(promoted, c->min_mbps, c->max_mbps);
++                    c->probe_success_events++;
++                    if (c->c_est_mbps >= c->max_mbps * 0.999) {
++                        c->c_est_mbps = c->max_mbps;
++                        hn_bw_enter_cruise(c, now_sec);
++                    } else {
++                        c->probe_base_c_est = c->c_est_mbps;
++                        c->probe_base_delivery = c->probe_peak_delivery;
++                        c->probe_peak_delivery = 0.0;
++                        c->probe_started_at = now_sec;
++                        c->probe_rate_internal = hn_clamp_d(c->c_est_mbps * 1.35, c->min_mbps, c->max_mbps);
++                    }
++                } else {
++                    hn_bw_enter_cruise(c, now_sec);
++                }
++            }
++        }
++    }
++
++    int is_congested = (queue_congested || early_policer_triggered) ? 1 : 0;
++    if (is_congested) {
++        double until = now_sec + c->fec_gate_hold_sec;
++        if (until > c->fec_gate_until) c->fec_gate_until = until;
++    }
++    int fec_gated = (is_congested || now_sec < c->fec_gate_until) ? 1 : 0;
++
++    int fec_level = hn_select_fec_level(loss, corr, fec_gated, forced_fec_level);
++    double fec_r = hn_bw_fec_redundancy(fec_level);
++    c->fec_level = fec_level;
++    c->fec_redundancy = fec_r;
++
++    double wire_gain = 1.0;
++    switch (c->phase) {
++        case HN_BW_STARTUP:  wire_gain = 1.00; break;
++        case HN_BW_DRAIN:    wire_gain = 0.75; break;
++        case HN_BW_CRUISE:   wire_gain = 0.88; break;
++        case HN_BW_PROBE_BW: wire_gain = 1.00; break;
++    }
++    double wire_budget = (c->phase == HN_BW_PROBE_BW)
++                             ? c->probe_rate_internal
++                             : (c->c_est_mbps * wire_gain);
++    wire_budget = hn_clamp_d(wire_budget, c->min_mbps, c->max_mbps);
++
++    double denom = c->encap_overhead * (1.0 + fec_r);
++    double raw_video_budget = wire_budget / denom;
++    double eff_min_video = (c->min_video_mbps < raw_video_budget) ? c->min_video_mbps : raw_video_budget;
++    double video_target = hn_clamp_d(raw_video_budget, eff_min_video, c->max_mbps);
++    if (video_target * denom > wire_budget) {
++        video_target = nextafter(video_target, 0.0);
++        if (video_target < 0.0) video_target = 0.0;
++    }
++
++    int rec_k = (int)ceil(wire_budget / c->per_tuple_limit_mbps);
++    if (rec_k < c->k_min) rec_k = c->k_min;
++    if (rec_k > c->k_max) rec_k = c->k_max;
++
++    c->wire_budget_mbps = wire_budget;
++    c->probe_rate_mbps = hn_clamp_d(c->probe_rate_internal, c->min_mbps, c->max_mbps);
++    c->is_congested = is_congested;
++
++    out->phase = c->phase;
++    out->c_est_mbps = c->c_est_mbps;
++    out->wire_budget_mbps = wire_budget;
++    out->video_target_mbps = video_target;
++    out->max_allowed_fec_level = fec_gated ? 2 : 3;
++    out->recommended_k_active = rec_k;
++    out->is_congested = is_congested;
++    out->correlated_loss_guard = corr;
++    out->dq_ms = dq_ms;
++    out->probe_rate_mbps = c->probe_rate_mbps;
++    out->fec_level = fec_level;
++    out->fec_redundancy = fec_r;
++}
+diff --git a/ext/loomix/loomix_fec_pacer.h b/ext/loomix/loomix_fec_pacer.h
+new file mode 100644
+index 0000000..0ad0137
+--- /dev/null
++++ b/ext/loomix/loomix_fec_pacer.h
+@@ -0,0 +1,174 @@
++/*
++ * Loomix Native FEC, Mask, Microsecond GCRA Pacer & Phase-6 BW Controller
++ * Cross-platform C11/MSVC compatible (zero external dependencies).
++ */
++
++#ifndef ZT_LOOMIX_FEC_PACER_H
++#define ZT_LOOMIX_FEC_PACER_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define HN_MAX_K 16
++#define HN_MAX_M 16
++#define HN_OWD_MAX_BUCKETS 128
++
++/* -------------------------------------------------------------------------- */
++/* GF(256) Cauchy Reed-Solomon (primitive poly 0x11d)                         */
++/* Row 0: pure XOR (all 1s)                                                   */
++/* Row p >= 1: c[p][s] = mul(0 ^ (16 + s), inv(p ^ (16 + s)))                 */
++/* -------------------------------------------------------------------------- */
++
++int hn_rs_encode(const uint8_t *src_flat, int k, int m, int pkt_len,
++                 uint8_t *parity_flat);
++
++int hn_rs_decode(uint8_t *src_flat, const uint8_t *src_present,
++                 const uint8_t *par_flat, const uint8_t *par_present,
++                 int k, int m, int pkt_len);
++
++/* 48-byte stream XOR mask helper */
++void hn_xor_mask_48(uint8_t *buf, int len, const uint8_t *keystream);
++
++/* Runtime feature probe (1 if CPU supports SSSE3) */
++int hn_has_ssse3(void);
++
++/* -------------------------------------------------------------------------- */
++/* Monotonic clock & Microsecond GCRA Pacer                                   */
++/* -------------------------------------------------------------------------- */
++
++int64_t hn_now_ns(void);
++void hn_sleep_until_ns(int64_t target_ns);
++
++void *hn_pacer_create(double rate_mbps, int burst_pkts, int ref_bytes);
++void hn_pacer_set_rate(void *h, double rate_mbps);
++double hn_pacer_reserve(void *h, int pkt_bytes);
++int64_t hn_pacer_reserve_wait_ns(void *h, int pkt_bytes);
++double hn_pacer_pace(void *h, int pkt_bytes);
++void hn_pacer_destroy(void *h);
++
++/* -------------------------------------------------------------------------- */
++/* Phase-6 Bidirectional Loss-Decoupled Adaptive Bandwidth State Machine      */
++/* -------------------------------------------------------------------------- */
++
++typedef enum hn_bw_phase {
++    HN_BW_STARTUP = 0,
++    HN_BW_DRAIN = 1,
++    HN_BW_CRUISE = 2,
++    HN_BW_PROBE_BW = 3
++} hn_bw_phase_t;
++
++typedef struct hn_owd_bucket {
++    int64_t bucket_idx;
++    double min_owd_ms;
++} hn_owd_bucket_t;
++
++typedef struct hn_bw_ctrl {
++    /* Config */
++    double min_mbps;
++    double max_mbps;
++    double initial_mbps;
++    double encap_overhead;
++    double per_tuple_limit_mbps;
++    int k_min;
++    int k_max;
++    double drain_dq_ms;
++    double backoff_dq_ms;
++    double probe_interval_sec;
++    double min_owd_window_sec;
++    double owd_bucket_sec;
++    double drain_timeout_sec;
++    double clamp_cooldown_sec;
++    double fec_gate_hold_sec;
++    double probe_duration_sec;
++    double min_video_mbps;
++    double dq_ewma_alpha;
++    double startup_gain;
++
++    /* Public state */
++    hn_bw_phase_t phase;
++    double c_est_mbps;
++    double wire_budget_mbps;
++    double probe_rate_mbps;
++    double min_owd_ms;
++    int has_min_owd;
++    double last_dq_ms;
++    double last_clean_delivery_mbps;
++    int is_congested;
++    int congestion_events;
++    int probe_success_events;
++    int updates;
++    int fec_level;
++    double fec_redundancy;
++
++    /* Internal state */
++    hn_owd_bucket_t owd_buckets[HN_OWD_MAX_BUCKETS];
++    int owd_count;
++    int dq_initialized;
++    int initialized_ts;
++    double phase_entered_at;
++    double last_probe_at;
++    double probe_started_at;
++    double probe_base_c_est;
++    double probe_base_delivery;
++    double probe_peak_delivery;
++    double probe_rate_internal;
++    double startup_best_delivery;
++    double startup_max_clean_delivery;
++    double startup_last_offered;
++    int has_startup_step;
++    double startup_last_step_ts;
++    int plateau_rounds;
++    int has_last_clamp;
++    double last_clamp_ts;
++    double policer_ignore_until;
++    double fec_gate_until;
++} hn_bw_ctrl_t;
++
++typedef struct hn_bw_decision {
++    hn_bw_phase_t phase;
++    double c_est_mbps;
++    double wire_budget_mbps;
++    double video_target_mbps;
++    int max_allowed_fec_level;
++    int recommended_k_active;
++    int is_congested;
++    int correlated_loss_guard;
++    double dq_ms;
++    double probe_rate_mbps;
++    int fec_level;
++    double fec_redundancy;
++} hn_bw_decision_t;
++
++double hn_bw_fec_redundancy(int level);
++const char *hn_bw_phase_name(hn_bw_phase_t phase);
++
++void hn_bw_init(hn_bw_ctrl_t *c,
++                double initial_mbps,
++                double min_mbps,
++                double max_mbps,
++                double encap_overhead,
++                double per_tuple_limit_mbps,
++                int k_min,
++                int k_max);
++
++void hn_bw_reset(hn_bw_ctrl_t *c, double initial_mbps, double now_sec);
++
++void hn_bw_update(hn_bw_ctrl_t *c,
++                  double delivery_mbps,
++                  double offered_mbps,
++                  double owd_ms,
++                  double loss_rate,
++                  double active_load,
++                  double correlated_loss_ratio,
++                  int forced_fec_level,
++                  double now_sec,
++                  hn_bw_decision_t *out);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* ZT_LOOMIX_FEC_PACER_H */
+diff --git a/make-linux.mk b/make-linux.mk
+index f8e2520..1adc2a5 100644
+--- a/make-linux.mk
++++ b/make-linux.mk
+@@ -290,6 +290,10 @@ ifeq ($(ZT_EXTOSDEP), 1)
+ 	ZT_SSO_SUPPORTED=0
+ endif
+ 
++ifeq ($(ZT_DISABLE_SSO), 1)
++	ZT_SSO_SUPPORTED=0
++endif
++
+ # Fail if system architecture could not be determined
+ ifeq ($(ZT_ARCHITECTURE),999)
+ ERR=$(error FATAL: architecture could not be determined from $(CC) -dumpmachine: $(CC_MACH))
+@@ -409,6 +413,9 @@ from_builder:	FORCE
+ zerotier-one: $(CORE_OBJS) $(ONE_OBJS) one.o ext/${OTEL_INSTALL_DIR}/include/opentelemetry/version.h
+ 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o zerotier-one $(CORE_OBJS) $(ONE_OBJS) one.o $(LDLIBS)
+ 
++ext/loomix/loomix_fec_pacer.o: ext/loomix/loomix_fec_pacer.c ext/loomix/loomix_fec_pacer.h
++	$(CC) $(CFLAGS) -c -o $@ $<
++
+ zerotier-idtool: zerotier-one
+ 	ln -sf zerotier-one zerotier-idtool
+ 
+diff --git a/objects.mk b/objects.mk
+index 1913bef..c06b969 100644
+--- a/objects.mk
++++ b/objects.mk
+@@ -37,4 +37,6 @@ ONE_OBJS=\
+ 	osdep/EthernetTap.o \
+ 	osdep/ManagedRoute.o \
+ 	osdep/Http.o \
+-	service/OneService.o
++	service/OneService.o \
++	ext/loomix/loomix_fec_pacer.o \
++	ext/loomix/LoomixTransport.o
+diff --git a/one.cpp b/one.cpp
+index 25f8d63..c1903fe 100644
+--- a/one.cpp
++++ b/one.cpp
+@@ -75,6 +75,7 @@
+ #include "osdep/Http.hpp"
+ #include "osdep/OSUtils.hpp"
+ #include "osdep/Thread.hpp"
++#include "ext/loomix/LoomixTransport.hpp"
+ #include "service/OneService.hpp"
+ #include "version.h"
+ 
+@@ -234,7 +235,7 @@ static int cli(int argc, char** argv)
+ 						cliPrintHelp(argv[0], stdout);
+ 						return 1;
+ 					}
+-					printf("%d.%d.%d" ZT_EOL_S, ZEROTIER_ONE_VERSION_MAJOR, ZEROTIER_ONE_VERSION_MINOR, ZEROTIER_ONE_VERSION_REVISION);
++					printf("%s" ZT_EOL_S, ZEROTIER_ONE_VERSION_DISPLAY);
+ 					return 0;
+ 
+ 				case 'h':
+@@ -2159,6 +2160,12 @@ int main(int argc, char** argv)
+ #endif
+ #endif	 // __WINDOWS__
+ 
++	for (int i = 1; i < argc; ++i) {
++		if (strcmp(argv[i], "--loomix-selftest") == 0) {
++			return ZeroTier::Loomix::LoomixTransport::runSelfTest(argc, argv);
++		}
++	}
++
+ 	if ((strstr(argv[0], "zerotier-idtool")) || (strstr(argv[0], "ZEROTIER-IDTOOL")))
+ 		return idtool(argc, argv);
+ 	if ((strstr(argv[0], "zerotier-cli")) || (strstr(argv[0], "ZEROTIER-CLI")))
+@@ -2190,7 +2197,7 @@ int main(int argc, char** argv)
+ 					break;
+ 
+ 				case 'v':	// Display version
+-					printf("%d.%d.%d" ZT_EOL_S, ZEROTIER_ONE_VERSION_MAJOR, ZEROTIER_ONE_VERSION_MINOR, ZEROTIER_ONE_VERSION_REVISION);
++					printf("%s" ZT_EOL_S, ZEROTIER_ONE_VERSION_DISPLAY);
+ 					return 0;
+ 
+ 				case 'i':	// Invoke idtool personality
+diff --git a/service/OneService.cpp b/service/OneService.cpp
+index d5d0860..e5711a1 100644
+--- a/service/OneService.cpp
++++ b/service/OneService.cpp
+@@ -80,6 +80,8 @@ namespace sdkresource = opentelemetry::v1::sdk::resource;
+ #include <zeroidc.h>
+ #endif
+ 
++#include "../ext/loomix/LoomixTransport.hpp"
++
+ #ifdef __WINDOWS__
+ #include <iphlpapi.h>
+ #include <netioapi.h>
+@@ -938,6 +940,7 @@ class OneServiceImpl : public OneService {
+ 
+ 	RedisConfig* _rc;
+ 	std::string _ssoRedirectURL;
++	std::unique_ptr<Loomix::LoomixTransport> _loomix;
+ 
+ #ifdef ZT_OPENTELEMETRY_ENABLED
+ 
+@@ -988,6 +991,7 @@ class OneServiceImpl : public OneService {
+ 		, _run(true)
+ 		, _rc(NULL)
+ 		, _ssoRedirectURL()
++		, _loomix(new Loomix::LoomixTransport())
+ #ifdef ZT_OPENTELEMETRY_ENABLED
+ 		, _traceProvider(nullptr)
+ 		, _exporterEndpoint()
+@@ -1013,6 +1017,9 @@ class OneServiceImpl : public OneService {
+ #endif
+ 
+ 		_rxPacketQueue.stop();
++		if (_loomix) {
++			_loomix->stop();
++		}
+ 		_rxPacketThreads_m.lock();
+ 		for (auto t = _rxPacketThreads.begin(); t != _rxPacketThreads.end(); ++t) {
+ 			t->join();
+@@ -1178,6 +1185,15 @@ class OneServiceImpl : public OneService {
+ 			readLocalSettings();
+ 			applyLocalConfig();
+ 
++			if (_loomix) {
++				_loomix->updatePlanet(_node->planet());
++				_loomix->setNodeIdentity(_node->address());
++				_loomix->setWakeCallback([this]() { _phy.whack(); });
++				if (_loomix->isEnabled()) {
++					_loomix->start();
++				}
++			}
++
+ #ifdef ZT_OPENTELEMETRY_ENABLED
+ 			fprintf(stderr, "OneServiceImpl::run: initializing OpenTelemetry...\n");
+ 			initTracing();
+@@ -1440,6 +1456,16 @@ class OneServiceImpl : public OneService {
+ 				const unsigned long delay = (dl > now) ? (unsigned long)(dl - now) : 500;
+ 				clockShouldBe = now + (int64_t)delay;
+ 				_phy.poll(delay);
++
++				if (_loomix && _loomix->isEnabled()) {
++					std::vector<Loomix::InboundPacket> hpkts;
++					if (_loomix->drainInbound(hpkts, 256) > 0) {
++						const int64_t hnow = OSUtils::now();
++						for (size_t i = 0; i < hpkts.size(); ++i) {
++							_node->processWirePacket(nullptr, hnow, -1, &hpkts[i].from, hpkts[i].data.data(), (unsigned int)hpkts[i].data.size(), &_nextBackgroundTaskDeadline);
++						}
++					}
++				}
+ 			}
+ 		}
+ 		catch (std::exception& e) {
+@@ -2487,12 +2513,23 @@ class OneServiceImpl : public OneService {
+ 			const World planet(_node->planet());
+ 			out["planetWorldId"] = planet.id();
+ 			out["planetWorldTimestamp"] = planet.timestamp();
++			out["loomixVersion"] = ZEROTIER_LOOMIX_VERSION;
++			out["loomix"] = _loomix ? _loomix->statusJson() : json::object();
+ 
+ 			setContent(req, res, out.dump());
+ 		};
+ 		_controlPlane.Get(statusPath, statusGet);
+ 		_controlPlaneV6.Get(statusPath, statusGet);
+ 
++		std::string loomixPath = "/loomix";
++		auto loomixGet = [&, setContent](const httplib::Request& req, httplib::Response& res) {
++			json out = _loomix ? _loomix->statusJson() : json::object();
++			out["loomixVersion"] = ZEROTIER_LOOMIX_VERSION;
++			setContent(req, res, out.dump());
++		};
++		_controlPlane.Get(loomixPath, loomixGet);
++		_controlPlaneV6.Get(loomixPath, loomixGet);
++
+ #if ZT_SSO_ENABLED
+ 		std::string ssoPath = "/sso";
+ 		auto ssoGet = [this](const httplib::Request& req, httplib::Response& res) {
+@@ -2680,6 +2717,10 @@ class OneServiceImpl : public OneService {
+ 		Mutex::Lock _l(_localConfig_m);
+ 		json lc(_localConfig);
+ 
++		if (_loomix) {
++			_loomix->configureFromJson(lc);
++		}
++
+ 		_v4Hints.clear();
+ 		_v6Hints.clear();
+ 		_v4Blacklists.clear();
+@@ -3627,7 +3668,14 @@ class OneServiceImpl : public OneService {
+ 					}
+ #endif
+ 					syncManagedStuff(n, true, true, true);
+-					n.tap()->setMtu(nwc->mtu);
++					unsigned int targetMtu = nwc->mtu;
++					if (_loomix && _loomix->isEnabled()) {
++						int hMtu = _loomix->configuredMtu();
++						if (hMtu > 0 && static_cast<unsigned int>(hMtu) < targetMtu) {
++							targetMtu = static_cast<unsigned int>(hMtu);
++						}
++					}
++					n.tap()->setMtu(targetMtu);
+ 				}
+ 				else {
+ 					_nets.erase(nwid);
+@@ -3980,6 +4028,9 @@ class OneServiceImpl : public OneService {
+ 
+ 	inline int nodeWirePacketSendFunction(const int64_t localSocket, const struct sockaddr_storage* addr, const void* data, unsigned int len, unsigned int ttl)
+ 	{
++		if (_loomix && _loomix->trySend(addr, data, len)) {
++			return 0;
++		}
+ #ifdef ZT_TCP_FALLBACK_RELAY
+ 		if (_allowTcpFallbackRelay) {
+ 			if (addr->ss_family == AF_INET) {
+diff --git a/version.h b/version.h
+index 9597879..db023b5 100644
+--- a/version.h
++++ b/version.h
+@@ -43,6 +43,8 @@
+ #define _ZT_STR_HELPER(x)		 #x
+ #define _ZT_STR(x)				 _ZT_STR_HELPER(x)
+ #define ZEROTIER_ONE_VERSION_STR _ZT_STR(ZEROTIER_ONE_VERSION_MAJOR) "." _ZT_STR(ZEROTIER_ONE_VERSION_MINOR) "." _ZT_STR(ZEROTIER_ONE_VERSION_REVISION)
++#define ZEROTIER_LOOMIX_VERSION "loomix-1.0"
++#define ZEROTIER_ONE_VERSION_DISPLAY ZEROTIER_ONE_VERSION_STR "+loomix"
+ #define ZEROTIER_ONE_NAME		 "zerotier-one"
+ 
+ #endif
+diff --git a/windows/ZeroTierOne/ZeroTierOne.vcxproj b/windows/ZeroTierOne/ZeroTierOne.vcxproj
+index e072660..b75acf1 100644
+--- a/windows/ZeroTierOne/ZeroTierOne.vcxproj
++++ b/windows/ZeroTierOne/ZeroTierOne.vcxproj
+@@ -40,6 +40,8 @@
+   </ItemGroup>
+   <ItemGroup>
+     <ClCompile Include="..\..\ext\http-parser\http_parser.c" />
++    <ClCompile Include="..\..\ext\loomix\loomix_fec_pacer.c" />
++    <ClCompile Include="..\..\ext\loomix\LoomixTransport.cpp" />
+     <ClCompile Include="..\..\ext\libnatpmp\getgateway.c" />
+     <ClCompile Include="..\..\ext\libnatpmp\natpmp.c" />
+     <ClCompile Include="..\..\ext\libnatpmp\wingettimeofday.c" />
+@@ -160,6 +162,8 @@
+   <ItemGroup>
+     <ClInclude Include="..\..\ext\cpp-httplib\httplib.h" />
+     <ClInclude Include="..\..\ext\http-parser\http_parser.h" />
++    <ClInclude Include="..\..\ext\loomix\loomix_fec_pacer.h" />
++    <ClInclude Include="..\..\ext\loomix\LoomixTransport.hpp" />
+     <ClInclude Include="..\..\ext\json\json.hpp" />
+     <ClInclude Include="..\..\ext\libnatpmp\getgateway.h" />
+     <ClInclude Include="..\..\ext\libnatpmp\natpmp.h" />
+@@ -251,7 +255,9 @@
+     <ClInclude Include="ZeroTierOneService.h" />
+   </ItemGroup>
+   <ItemGroup>
+-    <ResourceCompile Include="ZeroTierOne.rc" />
++    <ResourceCompile Include="ZeroTierOne.rc">
++      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
++    </ResourceCompile>
+   </ItemGroup>
+   <PropertyGroup Label="Globals">
+     <ProjectGuid>{B00A4957-5977-4AC1-9EF4-571DC27EADA2}</ProjectGuid>
+@@ -311,7 +317,7 @@
+     <PlatformToolset>v143</PlatformToolset>
+     <WholeProgramOptimization>true</WholeProgramOptimization>
+     <CharacterSet>MultiByte</CharacterSet>
+-    <UseOfMfc>Static</UseOfMfc>
++    <UseOfMfc>false</UseOfMfc>
+   </PropertyGroup>
+   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Configuration">
+     <ConfigurationType>Application</ConfigurationType>
+@@ -581,8 +587,8 @@
+       <FunctionLevelLinking>false</FunctionLevelLinking>
+       <IntrinsicFunctions>true</IntrinsicFunctions>
+       <SDLCheck>true</SDLCheck>
+-      <AdditionalIncludeDirectories>$(SolutionDir)\..\ext;$(SolutionDir)\..\ext\prometheus-cpp-lite-1.0\core\include;$(SolutionDir)\..\ext\prometheus-cpp-lite-1.0\simpleapi\include;$(SolutionDir)\..\rustybits\target;$(SolutionDir)\..\ext\opentelemetry-cpp-api-only\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+-      <PreprocessorDefinitions>ZT_NONFREE_CONTROLLER=1;ZT_NONFREE=1;ZT_SSO_ENABLED=1;ZT_EXPORT;FD_SETSIZE=1024;STATICLIB;ZT_SOFTWARE_UPDATE_DEFAULT="apply";ZT_SALSA20_SSE;ZT_USE_MINIUPNPC;MINIUPNP_STATICLIB;WIN32;NOMINMAX;ZT_BUILD_PLATFORM=2;ZT_BUILD_ARCHITECTURE=2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <AdditionalIncludeDirectories>$(SolutionDir)\..\ext;$(SolutionDir)\..\ext\prometheus-cpp-lite-1.0\core\include;$(SolutionDir)\..\ext\prometheus-cpp-lite-1.0\simpleapi\include;$(SolutionDir)\..\ext\opentelemetry-cpp-api-only\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
++      <PreprocessorDefinitions>ZT_NONFREE_CONTROLLER=1;ZT_NONFREE=1;ZT_EXPORT;FD_SETSIZE=1024;STATICLIB;ZT_SOFTWARE_UPDATE_DEFAULT="apply";ZT_SALSA20_SSE;ZT_USE_MINIUPNPC;MINIUPNP_STATICLIB;WIN32;NOMINMAX;ZT_BUILD_PLATFORM=2;ZT_BUILD_ARCHITECTURE=2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+       <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+       <StringPooling>true</StringPooling>
+@@ -607,9 +613,8 @@
+       <GenerateDebugInformation>false</GenerateDebugInformation>
+       <EnableCOMDATFolding>true</EnableCOMDATFolding>
+       <OptimizeReferences>true</OptimizeReferences>
+-      <AdditionalDependencies>wbemuuid.lib;wsock32.lib;ws2_32.lib;Iphlpapi.lib;Rpcrt4.lib;zeroidc.lib;bcrypt.lib;userenv.lib;crypt32.lib;secur32.lib;ncrypt.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <AdditionalDependencies>wbemuuid.lib;wsock32.lib;ws2_32.lib;Iphlpapi.lib;Rpcrt4.lib;winmm.lib;bcrypt.lib;userenv.lib;crypt32.lib;secur32.lib;ncrypt.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
+       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+-      <AdditionalLibraryDirectories>$(SolutionDir)..\rustybits\target\x86_64-pc-windows-msvc\release\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+     </Link>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">

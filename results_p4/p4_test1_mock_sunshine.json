@@ -1,0 +1,254 @@
+{
+  "bind_ip": "127.0.0.1",
+  "http_port": 49989,
+  "https_port": 49984,
+  "rtsp_port": 49010,
+  "video_port": 49998,
+  "audio_port": 50000,
+  "control_port": 49999,
+  "bitrate_target_mbps": 8.251,
+  "bitrate_history": [
+    {
+      "t_sec": 0.0,
+      "bitrate_mbps": 50.0
+    },
+    {
+      "t_sec": 0.328,
+      "bitrate_mbps": 13.393
+    },
+    {
+      "t_sec": 0.511,
+      "bitrate_mbps": 20.089
+    },
+    {
+      "t_sec": 0.698,
+      "bitrate_mbps": 30.134
+    },
+    {
+      "t_sec": 0.889,
+      "bitrate_mbps": 45.201
+    },
+    {
+      "t_sec": 1.074,
+      "bitrate_mbps": 50.0
+    },
+    {
+      "t_sec": 1.881,
+      "bitrate_mbps": 27.46
+    },
+    {
+      "t_sec": 2.067,
+      "bitrate_mbps": 41.189
+    },
+    {
+      "t_sec": 2.25,
+      "bitrate_mbps": 48.329
+    },
+    {
+      "t_sec": 3.094,
+      "bitrate_mbps": 29.656
+    },
+    {
+      "t_sec": 3.377,
+      "bitrate_mbps": 34.797
+    },
+    {
+      "t_sec": 3.656,
+      "bitrate_mbps": 21.353
+    },
+    {
+      "t_sec": 3.89,
+      "bitrate_mbps": 25.054
+    },
+    {
+      "t_sec": 4.636,
+      "bitrate_mbps": 15.374
+    },
+    {
+      "t_sec": 4.824,
+      "bitrate_mbps": 18.039
+    },
+    {
+      "t_sec": 7.877,
+      "bitrate_mbps": 12.026
+    },
+    {
+      "t_sec": 9.894,
+      "bitrate_mbps": 17.082
+    },
+    {
+      "t_sec": 10.073,
+      "bitrate_mbps": 7.379
+    },
+    {
+      "t_sec": 10.259,
+      "bitrate_mbps": 12.988
+    },
+    {
+      "t_sec": 13.224,
+      "bitrate_mbps": 11.545
+    },
+    {
+      "t_sec": 15.233,
+      "bitrate_mbps": 16.399
+    },
+    {
+      "t_sec": 15.712,
+      "bitrate_mbps": 20.152
+    },
+    {
+      "t_sec": 16.157,
+      "bitrate_mbps": 8.061
+    },
+    {
+      "t_sec": 16.335,
+      "bitrate_mbps": 10.64
+    },
+    {
+      "t_sec": 19.789,
+      "bitrate_mbps": 9.458
+    },
+    {
+      "t_sec": 21.282,
+      "bitrate_mbps": 13.434
+    },
+    {
+      "t_sec": 21.759,
+      "bitrate_mbps": 16.585
+    },
+    {
+      "t_sec": 22.213,
+      "bitrate_mbps": 9.214
+    },
+    {
+      "t_sec": 22.42,
+      "bitrate_mbps": 10.365
+    },
+    {
+      "t_sec": 22.688,
+      "bitrate_mbps": 12.162
+    },
+    {
+      "t_sec": 22.877,
+      "bitrate_mbps": 7.463
+    },
+    {
+      "t_sec": 23.305,
+      "bitrate_mbps": 8.757
+    },
+    {
+      "t_sec": 23.587,
+      "bitrate_mbps": 5.373
+    },
+    {
+      "t_sec": 24.005,
+      "bitrate_mbps": 6.305
+    },
+    {
+      "t_sec": 27.136,
+      "bitrate_mbps": 5.604
+    },
+    {
+      "t_sec": 29.069,
+      "bitrate_mbps": 7.961
+    },
+    {
+      "t_sec": 29.537,
+      "bitrate_mbps": 10.688
+    },
+    {
+      "t_sec": 30.021,
+      "bitrate_mbps": 13.822
+    },
+    {
+      "t_sec": 30.47,
+      "bitrate_mbps": 18.596
+    },
+    {
+      "t_sec": 30.937,
+      "bitrate_mbps": 23.542
+    },
+    {
+      "t_sec": 31.503,
+      "bitrate_mbps": 31.83
+    },
+    {
+      "t_sec": 31.682,
+      "bitrate_mbps": 16.806
+    },
+    {
+      "t_sec": 32.186,
+      "bitrate_mbps": 10.313
+    },
+    {
+      "t_sec": 32.583,
+      "bitrate_mbps": 12.1
+    },
+    {
+      "t_sec": 35.617,
+      "bitrate_mbps": 10.756
+    },
+    {
+      "t_sec": 37.638,
+      "bitrate_mbps": 15.278
+    },
+    {
+      "t_sec": 38.065,
+      "bitrate_mbps": 18.821
+    },
+    {
+      "t_sec": 38.527,
+      "bitrate_mbps": 24.418
+    },
+    {
+      "t_sec": 38.9,
+      "bitrate_mbps": 7.325
+    },
+    {
+      "t_sec": 39.104,
+      "bitrate_mbps": 12.893
+    },
+    {
+      "t_sec": 40.175,
+      "bitrate_mbps": 7.911
+    },
+    {
+      "t_sec": 40.669,
+      "bitrate_mbps": 9.283
+    },
+    {
+      "t_sec": 43.673,
+      "bitrate_mbps": 8.251
+    }
+  ],
+  "video_tx_mbps": 14.6205,
+  "video_packets_sent": 68730,
+  "video_bytes_sent": 82760677,
+  "video_frames_sent": 2715,
+  "idr_frames_sent": 46,
+  "audio_packets_sent": 2714,
+  "video_pings_rx": 82,
+  "audio_pings_rx": 82,
+  "control_pkts_rx": 152,
+  "http_requests": 12,
+  "https_requests": 5,
+  "pairing_events": [
+    "step1_getservercert:E0450A59F4C3D691",
+    "step2_clientchallenge:E0450A59F4C3D691",
+    "step3_serverchallengeresp:E0450A59F4C3D691",
+    "step4_clientsecret_ok:E0450A59F4C3D691",
+    "step5_pairchallenge_ok:E0450A59F4C3D691"
+  ],
+  "rtsp_commands": [
+    "OPTIONS rtsp://127.0.0.1:58010",
+    "DESCRIBE rtsp://127.0.0.1:58010",
+    "SETUP streamid=video/0/0",
+    "SETUP streamid=audio/0/0",
+    "SETUP streamid=control/13/0",
+    "ANNOUNCE rtsp://127.0.0.1:58010",
+    "PLAY rtsp://127.0.0.1:58010"
+  ],
+  "paired_clients": 1,
+  "current_game": 0,
+  "stream_duration_sec": 45.285
+}

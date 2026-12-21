@@ -1,0 +1,47 @@
+{
+  "settings": {
+    "primaryPort": 9993,
+    "allowTcpFallbackRelay": false,
+    "hysteria": {
+      "_comment": "HysteriaNet native multi-5-tuple UDP transport settings. Copy to ZeroTier home dir as local.conf. All signaling URLs are auto-derived from your private planet file (zero hardcoded IPs).",
+      "enabled": true,
+
+      "_comment_pool": "Multi-5-tuple UDP socket pool (K_active: 4..20, S_warm: 1..4). Keep perTupleCapMbps below ISP single-flow block threshold (e.g. 5.0 Mbps).",
+      "kActive": 8,
+      "sWarm": 2,
+      "perTupleCapMbps": 4.0,
+      "rotateIntervalSec": 25,
+
+      "_comment_bw": "Phase-6 bidirectional adaptive bandwidth controller bounds (Mbps).",
+      "initialRateMbps": 12.0,
+      "minRateMbps": 2.0,
+      "maxRateMbps": 1000.0,
+
+      "_comment_fec": "GF(256) Cauchy RS FEC level: -1 = auto (congestion-gated L0=0%/L1=10%/L2=25%/L3=40%), or 0..3 fixed.",
+      "fecLevel": -1,
+      "inputFastMaxBytes": 256,
+
+      "_comment_mtu": "Clamp ZeroTier virtual NIC MTU to avoid outer UDP fragmentation (0 disables clamping).",
+      "mtu": 1280,
+
+      "_comment_planet": "Keep false to block >512B VL1 data relay through Planet roots; <=512B discovery/HELLO/RENDEZVOUS control frames always pass untouched.",
+      "allowPlanetDataRelay": false,
+
+      "_comment_signaling": "Optional signaling overrides. Leave signalingUrl empty to auto-derive http://<planet_root_ip>:80/hysteria-sig from your planet file.",
+      "signalingEnabled": true,
+      "signalingUrl": "",
+      "signalingScheme": "http",
+      "signalingPort": 80,
+      "signalingPath": "/hysteria-sig",
+      "signalingIntervalSec": 15,
+      "signalingRoom": "",
+
+      "_comment_sim": "Optional built-in 5-tuple QoS blocking simulator (0.0 = disabled in production).",
+      "simBlockMbps": 0.0,
+      "simBlockedDropRate": 0.80,
+      "simCooldownSec": 60.0,
+      "simBaseLoss": 0.0,
+      "simRttMs": 0.0
+    }
+  }
+}

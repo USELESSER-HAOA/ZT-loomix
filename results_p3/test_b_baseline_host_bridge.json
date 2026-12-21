@@ -1,0 +1,105 @@
+{
+  "role": "host",
+  "mode": "baseline-single-tuple",
+  "bind_ip": "10.0.0.219",
+  "bridge_ports": {
+    "https_port": 37984,
+    "http_port": 37989,
+    "rtsp_port": 38010,
+    "ctrl_port": 36000,
+    "sunshine_https_port": 49984,
+    "sunshine_http_port": 49989,
+    "sunshine_rtsp_port": 49010,
+    "mode": "baseline-single-tuple",
+    "active_subflows": 1,
+    "warm_standby": 0
+  },
+  "discovered_sunshine_udp_ports": {
+    "video": 49998,
+    "audio": 50000,
+    "control": 49999
+  },
+  "duration_sec": 44.399,
+  "video_in_packets": 49304,
+  "video_in_bytes": 58629242,
+  "video_in_mbps": 10.5642,
+  "audio_in_packets": 1886,
+  "control_in_packets": 103,
+  "tx_data_packets": 49304,
+  "tx_parity_packets": 0,
+  "tx_wire_bytes": 59612130,
+  "tx_queue_drops": 0,
+  "rx_input_fast_packets": 213,
+  "rx_twcc_packets": 0,
+  "current_fec": "L0 (16,2)",
+  "fec_level_history": [],
+  "cc_mode": "HOLD",
+  "cc_backoff_events": 0,
+  "cc_drain_events": 0,
+  "pacing_rate_mbps": 17.25,
+  "max_single_tuple_mbps": 15.6205,
+  "trips": 1,
+  "proactive_hops": 0,
+  "failover_switches": 0,
+  "switch_events": [],
+  "scheduler": {
+    "active_count": 1,
+    "standby_count": 0,
+    "cooldown_count": 0,
+    "proactive_hops": 0,
+    "failover_switches": 0,
+    "switch_events": []
+  },
+  "rtt_p50_ms": 52.23,
+  "rtt_p95_ms": 110.549,
+  "rtt_p99_ms": 204.006,
+  "tcp_proxies": {
+    "http_conns": 5,
+    "https_conns": 5,
+    "rtsp_conns": 1
+  },
+  "qos": {
+    "config": {
+      "enabled": true,
+      "block_threshold_mbps": 5.0,
+      "blocked_drop_rate": 0.8,
+      "cooldown_sec": 60.0,
+      "renew_on_traffic": true,
+      "base_loss_rate": 0.0,
+      "burst_prob": 0.0,
+      "burst_len": 1.0,
+      "extra_owd_ms": 0.0,
+      "blackhole_at_sec": 0.0,
+      "blackhole_dur_sec": 0.0,
+      "blackhole_drop_rate": 0.8
+    },
+    "summary": {
+      "tuple_count": 1,
+      "total_tx_packets": 51722,
+      "total_tx_bytes": 59617707,
+      "total_dropped_blocked": 40828,
+      "total_dropped_base": 0,
+      "total_dropped_forced": 0,
+      "total_trips": 1,
+      "max_single_tuple_mbps": 15.6205,
+      "forced_blackhole_events": []
+    },
+    "five_tuples": [
+      {
+        "five_tuple": "10.0.0.219:36000->10.0.0.100:36100",
+        "tx_packets": 51722,
+        "tx_bytes": 59617707,
+        "passed_packets": 10894,
+        "passed_bytes": 12570955,
+        "dropped_blocked": 40828,
+        "dropped_base": 0,
+        "dropped_forced": 0,
+        "drop_rate": 0.789374,
+        "max_mbps": 15.6205,
+        "trip_count": 1,
+        "blocked_seconds": 38.3169,
+        "currently_blocked": true
+      }
+    ]
+  }
+}

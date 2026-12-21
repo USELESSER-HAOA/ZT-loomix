@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "native_accel_active": true,
+  "native_accel_local": {
+    "available": true,
+    "lib_path": "<USER_HOME>/Downloads\\HysteriaNet\\native\\build\\hysteria_native.dll"
+  },
+  "native_accel_remote": {
+    "available": true,
+    "lib_path": "<USER_HOME>/hysterianet/native/build/libhysteria_native.so"
+  },
+  "startup_metrics": {
+    "trace_total_points": 400,
+    "startup_trace_points": 9,
+    "startup_peak_wire_budget_mbps": 29.911,
+    "startup_peak_c_est_mbps": 35.17,
+    "startup_peak_offered_mbps": 24.98,
+    "overall_peak_wire_budget_mbps": 49.455,
+    "overall_peak_offered_mbps": 45.575
+  },
+  "video_bitrate_mbps": 9.1795,
+  "complete_frames": 2384,
+  "frame_index_span": 2697,
+  "frame_completion_pct": 88.39,
+  "idr_frames_complete": 39,
+  "idr_frames_seen": 45,
+  "idr_completion_pct": 86.67,
+  "rtp_loss_pct": 6.43,
+  "c_est_mbps": 19.537,
+  "wire_budget_mbps": 14.653,
+  "mock_final_bitrate_mbps": 9.812,
+  "current_fec": "L2 (12,4)",
+  "fec_gated_events": 200,
+  "max_single_tuple_mbps": 3.9073,
+  "trips": 0,
+  "proactive_hops": 10,
+  "failover_switches": 1,
+  "correlated_congestion_events": 16,
+  "suppressed_failovers": 3668,
+  "rtt_p50_ms": 53.644,
+  "rtt_p95_ms": 138.505,
+  "rtt_p99_ms": 221.693,
+  "client_host_stats_ok": true,
+  "vps_data_relay_bytes": 0,
+  "vps_peak_1s_bps": 1680.0
+}

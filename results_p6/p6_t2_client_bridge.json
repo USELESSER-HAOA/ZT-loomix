@@ -1,0 +1,25 @@
+{
+  "role": "client",
+  "mode": "hysteria",
+  "host_ip": "10.0.0.219",
+  "local_ports": {
+    "http": 57989,
+    "https": 57984,
+    "rtsp": 58010,
+    "video": 57998,
+    "audio": 58000,
+    "control": 57999
+  },
+  "delivered_video_packets": 46969,
+  "delivered_video_bytes": 55828502,
+  "delivered_audio_packets": 2257,
+  "delivered_ctrl_packets": 127,
+  "goodput_mbps": 9.879,
+  "rx_src_raw": 40124,
+  "rx_par_raw": 23878,
+  "expected_src_packets": 49525,
+  "fec_recovered_packets": 6845,
+  "pre_fec_loss_rate": 0.189823,
+  "post_fec_loss_rate": 0.05161,
+  "last_owd_ms": 0.0
+}

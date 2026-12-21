@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-12-20T16:22:26+0800",
+  "windows_python": "3.10.6 (tags/v3.10.6:9c7b4bd, Aug  1 2022, 21:53:49) [MSC v.1932 64 bit (AMD64)]",
+  "vps_sync": {
+    "http_status": 200,
+    "rtt_ms": 84.85,
+    "body": {
+      "server_ms": 1797754945918,
+      "server_mono_ms": 2414376964.579,
+      "client_ip": "<CLIENT_PUBLIC_IP>"
+    }
+  },
+  "vps_stats_initial": {
+    "http_status": 200,
+    "body": {
+      "rx_bytes": 139,
+      "tx_bytes": 237,
+      "total_bytes": 376,
+      "peak_1s_bps": 376.0,
+      "avg_10s_bps": 37.6,
+      "requests": 1,
+      "data_relay_bytes": 0,
+      "rejected_413": 0,
+      "rejected_429": 0,
+      "rate_unit": "bytes_per_sec",
+      "limit_bps": 8192,
+      "burst_bytes": 10240,
+      "max_body_bytes": 2048,
+      "rooms": 0,
+      "uptime_s": 636.73
+    }
+  },
+  "win_ping_10_0_0_219": "Pinging 10.0.0.219 with 32 bytes of data:\nReply from 10.0.0.219: bytes=32 time=50ms TTL=64\nReply from 10.0.0.219: bytes=32 time=55ms TTL=64\nReply from 10.0.0.219: bytes=32 time=53ms TTL=64\nReply from 10.0.0.219: bytes=32 time=49ms TTL=64\nReply from 10.0.0.219: bytes=32 time=55ms TTL=64\nReply from 10.0.0.219: bytes=32 time=48ms TTL=64\nReply from 10.0.0.219: bytes=32 time=49ms TTL=64\nReply from 10.0.0.219: bytes=32 time=50ms TTL=64\nReply from 10.0.0.219: bytes=32 time=47ms TTL=64\nReply from 10.0.0.219: bytes=32 time=47ms TTL=64\n\nPing statistics for 10.0.0.219:\n    Packets: Sent = 10, Received = 10, Lost = 0 (0% loss),\nApproximate round trip times in milli-seconds:\n    Minimum = 47ms, Maximum = 55ms, Average = 50ms",
+  "win_ping_8_134_144_173": "Pinging <VPS_PUBLIC_IP> with 32 bytes of data:\nReply from <VPS_PUBLIC_IP>: bytes=32 time=32ms TTL=51\nReply from <VPS_PUBLIC_IP>: bytes=32 time=32ms TTL=51\nReply from <VPS_PUBLIC_IP>: bytes=32 time=32ms TTL=51\nReply from <VPS_PUBLIC_IP>: bytes=32 time=33ms TTL=51\nReply from <VPS_PUBLIC_IP>: bytes=32 time=32ms TTL=51\nReply from <VPS_PUBLIC_IP>: bytes=32 time=32ms TTL=51\n\nPing statistics for <VPS_PUBLIC_IP>:\n    Packets: Sent = 6, Received = 6, Lost = 0 (0% loss),\nApproximate round trip times in milli-seconds:\n    Minimum = 32ms, Maximum = 33ms, Average = 32ms",
+  "remote_probe": "Linux aria 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n8\n               total        used        free      shared  buff/cache   available\nMem:            15Gi       4.2Gi       342Mi        34Mi        11Gi        11Gi\nPython 3.12.3\nlo               UNKNOWN        127.0.0.1/8 \nenp6s18          UP             192.168.1.180/24 metric 100 \nztv5ask6kc       UNKNOWN        10.0.0.219/24 \nztv5awv5qb       UNKNOWN        10.2.0.198/24 \nzerotie+  450519       1  0 Dec13 ?        00:16:31 /usr/sbin/zerotier-one\nhaoa     3519558    1799  0 Dec09 ?        00:02:46 <USER_HOME>/.local/bin/hysteria client -c <USER_HOME>/.config/hysteria/client.yaml"
+}

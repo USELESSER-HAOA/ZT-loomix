@@ -1,0 +1,168 @@
+{
+  "role": "punch-only",
+  "ok": false,
+  "mode": "nat4_two_phase",
+  "phase1_ok": false,
+  "phase1_ms": 15000.0,
+  "phase2_ok": false,
+  "phase2_ms": 0.0,
+  "phase2_vps_bytes": 0,
+  "channels_established": 0,
+  "primary_rtt_ms": 0.0,
+  "channels": [],
+  "nat_profile": {
+    "nat_type": "NAT4_L",
+    "pub_ip": "<REMOTE_PUBLIC_IP>",
+    "stride": 1,
+    "stride_iqr": 2,
+    "mapped_ports": [
+      18978,
+      18981,
+      18986,
+      18989,
+      18990,
+      18991,
+      18992
+    ],
+    "clusters": [
+      [
+        18978,
+        18981,
+        18986,
+        18989,
+        18990,
+        18991,
+        18992
+      ]
+    ],
+    "stun_results": [
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 47260,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18978,
+        "ok": true
+      },
+      {
+        "server": "stun.miwifi.com:3478",
+        "local_port": 47260,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18981,
+        "ok": true
+      },
+      {
+        "server": "stun.syncthing.net:3478",
+        "local_port": 47260,
+        "ok": false
+      },
+      {
+        "server": "stun.hot-chilli.net:3478",
+        "local_port": 47260,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18986,
+        "ok": true
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 58519,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18989,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 55073,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18990,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 53079,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18991,
+        "ok": true,
+        "phase": "stride"
+      },
+      {
+        "server": "stun.chat.bilibili.com:3478",
+        "local_port": 51560,
+        "pub_ip": "<REMOTE_PUBLIC_IP>",
+        "pub_port": 18992,
+        "ok": true,
+        "phase": "stride"
+      }
+    ]
+  },
+  "peer_info": {
+    "peer_id": "win",
+    "client_ip": "<CLIENT_PUBLIC_IP>",
+    "nat_type": "NAT4_L",
+    "pub_ip": "<CLIENT_PUBLIC_IP>",
+    "mapped_ports": [
+      5885,
+      5886,
+      24193,
+      24195,
+      24196,
+      57754,
+      57755,
+      24197
+    ],
+    "stride": 1,
+    "candidates": [
+      "5886",
+      "24197",
+      "57755",
+      "5887",
+      "24198",
+      "57756",
+      "5888",
+      "24199",
+      "57757",
+      "5889",
+      "24200",
+      "57758",
+      "5890",
+      "24201",
+      "57759",
+      "5891"
+    ],
+    "ts_ms": 1797755401688,
+    "registered_ms": 1797755400986,
+    "rtt_ms": 83.87,
+    "predicted_plan": {
+      "base_port": 24197,
+      "stride": 1,
+      "window": 96,
+      "start_port": 24198,
+      "end_port": 24293
+    }
+  },
+  "vps_stats_before": {
+    "rx_bytes": 685,
+    "tx_bytes": 1125,
+    "total_bytes": 1810,
+    "peak_1s_bps": 1810.0,
+    "avg_10s_bps": 181.0,
+    "requests": 4,
+    "data_relay_bytes": 0,
+    "rejected_413": 0,
+    "rejected_429": 0,
+    "rate_unit": "bytes_per_sec",
+    "limit_bps": 8192,
+    "burst_bytes": 10240,
+    "max_body_bytes": 2048,
+    "rooms": 0,
+    "uptime_s": 1091.23
+  },
+  "vps_stats_after": {},
+  "diagnostics": [
+    "sig_sync: offset=15.3ms rtt=53.4ms",
+    "stun: nat=NAT4_L ip=<REMOTE_PUBLIC_IP> stride=1 iqr=2 ports=[18978, 18981, 18986, 18989, 18990, 18991, 18992]",
+    "register: ok=True client_ip=<REMOTE_PUBLIC_IP>",
+    "phase1_failed: peer=<CLIENT_PUBLIC_IP> peer_clusters=3 targets=181 sent=7500 pps=500.0"
+  ]
+}

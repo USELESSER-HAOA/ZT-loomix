@@ -1,0 +1,98 @@
+{
+  "role": "client",
+  "mode": "hysteria",
+  "host_zt_ip": "10.0.0.219",
+  "discovered_host": {
+    "node_id": "aria-348e8eb0",
+    "zt_ip": "10.0.0.219",
+    "mesh_port": 35999,
+    "api_port": 35998,
+    "roles": [
+      "sunshine-host"
+    ],
+    "sunshine": {
+      "hostname": "MockSunshine-ZT-Host",
+      "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+      "version": "2026.000.000000.mock",
+      "https_port": 49984,
+      "external_port": 49989,
+      "http_port": 49989,
+      "rtsp_port": 50010,
+      "state": "SUNSHINE_SERVER_FREE",
+      "pair_status": 0,
+      "current_game": 0,
+      "status_code": 200
+    },
+    "services": {
+      "sunshine": {
+        "hostname": "MockSunshine-ZT-Host",
+        "uniqueid": "01234567-89AB-CDEF-0123-456789ABCDEF",
+        "version": "2026.000.000000.mock",
+        "https_port": 49984,
+        "external_port": 49989,
+        "http_port": 49989,
+        "rtsp_port": 50010,
+        "state": "SUNSHINE_SERVER_FREE",
+        "pair_status": 0,
+        "current_game": 0,
+        "status_code": 200
+      }
+    },
+    "bridge_ports": {
+      "https_port": 37984,
+      "http_port": 37989,
+      "rtsp_port": 38010,
+      "ctrl_port": 36000,
+      "sunshine_https_port": 49984,
+      "sunshine_http_port": 49989,
+      "sunshine_rtsp_port": 49010,
+      "mode": "hysteria",
+      "active_subflows": 8,
+      "warm_standby": 2
+    },
+    "nat_hints": {},
+    "metrics": {
+      "rtt_ms": 0.0,
+      "loss_rate": 0.0,
+      "peer_count": 1,
+      "uptime_s": 1.25
+    },
+    "discovered_via": [
+      "beacon"
+    ],
+    "last_seen_age_sec": 0.0,
+    "is_self": false
+  },
+  "local_ports": {
+    "http_port": 57989,
+    "https_port": 57984,
+    "rtsp_port": 58010,
+    "video_port": 57998,
+    "audio_port": 58000,
+    "control_port": 57999,
+    "data_port": 36100
+  },
+  "host_connected": true,
+  "stream_duration_sec": 45.25,
+  "goodput_mbps": 13.2745,
+  "delivered_video_packets": 63226,
+  "delivered_video_bytes": 75084028,
+  "delivered_audio_packets": 4735,
+  "delivered_control_packets": 280,
+  "rx_src_raw": 42427,
+  "rx_par_raw": 33429,
+  "fec_recovered_packets": 20802,
+  "pre_fec_loss_rate": 0.0,
+  "post_fec_loss_rate": 0.0,
+  "max_single_tuple_mbps": 0.0,
+  "trips": 0,
+  "proactive_hops": 0,
+  "failover_switches": 0,
+  "switch_events": [],
+  "physical_rtt_ms": 0.0,
+  "rtt_p50_ms": 0.0,
+  "rtt_p95_ms": 0.0,
+  "rtt_p99_ms": 0.0,
+  "rtt_ratio_pct": 0.0,
+  "host_stats": null
+}

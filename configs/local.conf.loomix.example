@@ -1,0 +1,47 @@
+{
+  "settings": {
+    "primaryPort": 9993,
+    "allowTcpFallbackRelay": false,
+    "loomix": {
+      "_comment": "Loomix native multi-5-tuple UDP transport settings for ZeroTier One. Copy to ZeroTier home dir as local.conf. Signaling URLs are auto-derived from your private planet file (zero hardcoded IPs).",
+      "enabled": true,
+
+      "_comment_pool": "Multi-5-tuple UDP socket pool (kActive: 4..24, sWarm: 1..4). Keep perTupleCapMbps below ISP single-flow block threshold (e.g. 5.0 Mbps).",
+      "kActive": 8,
+      "sWarm": 2,
+      "perTupleCapMbps": 4.0,
+      "rotateIntervalSec": 25,
+
+      "_comment_bw": "Bidirectional adaptive bandwidth controller bounds (Mbps).",
+      "initialRateMbps": 12.0,
+      "minRateMbps": 2.0,
+      "maxRateMbps": 1000.0,
+
+      "_comment_fec": "GF(256) Cauchy RS FEC level: -1 = auto (congestion-gated L0=0%/L1=10%/L2=25%/L3=40%), or 0..3 fixed.",
+      "fecLevel": -1,
+      "inputFastMaxBytes": 256,
+
+      "_comment_mtu": "Clamp ZeroTier virtual NIC MTU to avoid outer UDP fragmentation (0 disables clamping).",
+      "mtu": 1280,
+
+      "_comment_planet": "Keep true by default so SSH/TLS fallback through Planet works before direct P2P punch completes. Set false only on nodes with verified direct paths to block >512B VL1 data relay.",
+      "allowPlanetDataRelay": true,
+
+      "_comment_signaling": "Optional signaling overrides. Leave signalingUrl empty to auto-derive http://<planet_root_ip>:80/loomix-sig from your planet file.",
+      "signalingEnabled": true,
+      "signalingUrl": "",
+      "signalingScheme": "http",
+      "signalingPort": 80,
+      "signalingPath": "/loomix-sig",
+      "signalingIntervalSec": 15,
+      "signalingRoom": "",
+
+      "_comment_sim": "Optional built-in 5-tuple QoS blocking simulator (0.0 = disabled in production).",
+      "simBlockMbps": 0.0,
+      "simBlockedDropRate": 0.80,
+      "simCooldownSec": 60.0,
+      "simBaseLoss": 0.0,
+      "simRttMs": 0.0
+    }
+  }
+}

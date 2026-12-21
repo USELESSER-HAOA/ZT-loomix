@@ -1,0 +1,40 @@
+{
+  "bind_ip": "127.0.0.1",
+  "http_port": 49989,
+  "https_port": 49984,
+  "rtsp_port": 49010,
+  "video_port": 49998,
+  "audio_port": 50000,
+  "control_port": 49999,
+  "bitrate_target_mbps": 15.0,
+  "video_tx_mbps": 15.3387,
+  "video_packets_sent": 49249,
+  "video_bytes_sent": 58629022,
+  "video_frames_sent": 1832,
+  "idr_frames_sent": 31,
+  "audio_packets_sent": 1831,
+  "video_pings_rx": 55,
+  "audio_pings_rx": 55,
+  "control_pkts_rx": 103,
+  "http_requests": 11,
+  "https_requests": 5,
+  "pairing_events": [
+    "step1_getservercert:68DB66655177FB67",
+    "step2_clientchallenge:68DB66655177FB67",
+    "step3_serverchallengeresp:68DB66655177FB67",
+    "step4_clientsecret_ok:68DB66655177FB67",
+    "step5_pairchallenge_ok:68DB66655177FB67"
+  ],
+  "rtsp_commands": [
+    "OPTIONS rtsp://127.0.0.1:58010",
+    "DESCRIBE rtsp://127.0.0.1:58010",
+    "SETUP streamid=video/0/0",
+    "SETUP streamid=audio/0/0",
+    "SETUP streamid=control/13/0",
+    "ANNOUNCE rtsp://127.0.0.1:58010",
+    "PLAY rtsp://127.0.0.1:58010"
+  ],
+  "paired_clients": 1,
+  "current_game": 0,
+  "stream_duration_sec": 30.578
+}
