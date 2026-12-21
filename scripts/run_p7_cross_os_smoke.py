@@ -20,7 +20,7 @@ from build_zt_linux import scp_upload, ssh_run  # noqa: E402
 WIN_BIN = ROOT / "dist" / "windows-x86_64" / "zerotier-one_x64.exe"
 LIN_BIN = ROOT / "dist" / "linux-x86_64" / "zerotier-one"
 PLANET = Path(r"C:\ProgramData\ZeroTier\One\planet")
-OUT = ROOT / "results_p7" / "cross_os_win_linux_smoke.json"
+OUT = ROOT / "results" / "p7" / "cross_os_win_linux_smoke.json"
 REMOTE_HOST = "<NODE_USER>@10.0.0.219"
 WSL_DISTRO = "Ubuntu-24.04"
 LIN_TMP = "/tmp/zt-p7-cross-lin"

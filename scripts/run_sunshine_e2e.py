@@ -1,6 +1,6 @@
 """Phase 3 end-to-end live orchestrator: ZeroTier Mesh + Sunshine/Moonlight over HysteriaNet.
 
-Tests executed (all raw JSON saved to results_p3/):
+Tests executed (all raw JSON saved to results/p3/):
   A. 3-node ZeroTier self-discovery (Node 1 Win 10.0.0.100 real Sunshine +
      Node 2 remote 10.0.0.219 consumer + Node 3 remote 10.0.0.219 child) and
      read-only real Sunshine probe (`/serverinfo`, Step-1 `getservercert`, and
@@ -46,7 +46,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
-RESULTS_DIR = REPO_ROOT / "results_p3"
+RESULTS_DIR = REPO_ROOT / "results" / "p3"
 
 DEFAULT_SIG_URL = "http://<VPS_PUBLIC_IP>/hysteria-sig"
 DEFAULT_REMOTE_HOST = "<NODE_USER>@10.0.0.219"
@@ -341,7 +341,7 @@ def cleanup_remote(host: str = DEFAULT_REMOTE_HOST) -> str:
 
 def deploy_remote(host: str = DEFAULT_REMOTE_HOST, remote_dir: str = DEFAULT_REMOTE_DIR) -> None:
     print(f"[deploy] Preparing {host}:{remote_dir}/src/hysterianet ...", flush=True)
-    rc, out = ssh_run(f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/results_p3", timeout=30.0, host=host)
+    rc, out = ssh_run(f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/results/p3", timeout=30.0, host=host)
     if rc != 0:
         raise RuntimeError(f"Remote mkdir failed: {out}")
     py_files = sorted((SRC_DIR / "hysterianet").glob("*.py"))
@@ -487,7 +487,7 @@ def run_test_a(sig_url: str, remote_host: str, remote_dir: str) -> Dict[str, Any
                 f"--data-port 36100 --enable-mesh --mesh-port 35999 --mesh-api-port 35998 "
                 f"--mesh-sig-url {sig_url} --mesh-room {room} "
                 f"--discovery-timeout-sec 20.0 --stats-port 39102 "
-                f"--output {remote_dir}/results_p3/test_a_client_bridge.json "
+                f"--output {remote_dir}/results/p3/test_a_client_bridge.json "
                 f"> /tmp/hn_p3_a_node2.log 2>&1 < /dev/null & echo $!"
             )
             # Node 3 (Remote 10.0.0.219, 2nd child instance simulating multi-child mesh)
@@ -551,7 +551,7 @@ def run_test_a(sig_url: str, remote_host: str, remote_dir: str) -> Dict[str, Any
                 br_probe = {"ok": False, "rc": rc_br, "raw": out_br[-400:]}
 
             # Probe the auto-discovered host's real Sunshine ports (allowed by Sunshine's official firewall rule)
-            rem_probe_out = f"{remote_dir}/results_p3/test_a_real_sunshine_probe.json"
+            rem_probe_out = f"{remote_dir}/results/p3/test_a_real_sunshine_probe.json"
             probe_cmd = (
                 f"PYTHONPATH={remote_dir}/src python3 -u -m hysterianet.moonlight_consumer "
                 f"--probe-real-sunshine --host {disc_ip} --http-port {disc_http} --https-port {disc_https} "
@@ -645,8 +645,8 @@ def run_streaming_ab(
         cb_out = Path(td) / "client_bridge.json"
         cons_out = Path(td) / "consumer.json"
         try:
-            rem_mock_out = f"{remote_dir}/results_p3/{prefix}_mock_sunshine.json"
-            rem_host_out = f"{remote_dir}/results_p3/{prefix}_host_bridge.json"
+            rem_mock_out = f"{remote_dir}/results/p3/{prefix}_mock_sunshine.json"
+            rem_host_out = f"{remote_dir}/results/p3/{prefix}_host_bridge.json"
             mock_dur = duration_sec + 30.0
 
             # 1. Start mock_sunshine on 10.0.0.219 (15 Mbps, 60fps RTP + NV_VIDEO_PACKET)

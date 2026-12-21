@@ -1,6 +1,6 @@
 """Phase 6 end-to-end benchmark orchestrator (pure C11 hysteria_bridge + anchored 256x2000pps NAT4 punch + VM readiness).
 
-Tests executed (raw JSON saved to results_p6/):
+Tests executed (raw JSON saved to results/p6/):
   1. `deploy`: Upload latest `src/hysterianet/*.py` and `native/` to `<NODE_USER>@10.0.0.219:<USER_HOME>/hysterianet/`,
      run `python3 native/build.py` (gcc -O3 -std=c11 -Wall -Wextra -> libhysteria_native.so, hysteria_udp,
      hysteria_bridge), verify **0 compiler warnings**, and confirm all 3 artifacts + `native_accel.is_available()`.
@@ -47,7 +47,7 @@ from urllib.parse import urlparse
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
 NATIVE_DIR = REPO_ROOT / "native"
-RESULTS_DIR = REPO_ROOT / "results_p6"
+RESULTS_DIR = REPO_ROOT / "results" / "p6"
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -484,7 +484,7 @@ def _extract_json_obj(text: str) -> Dict[str, Any]:
 def deploy_remote(host: str = DEFAULT_REMOTE_HOST, remote_dir: str = DEFAULT_REMOTE_DIR) -> Dict[str, Any]:
     print(f"\n================ P6 DEPLOY: {host}:{remote_dir} ================", flush=True)
     rc, out = ssh_run(
-        f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/native {remote_dir}/results_p6",
+        f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/native {remote_dir}/results/p6",
         timeout=30.0,
         host=host,
     )
@@ -634,9 +634,9 @@ def run_p6_test1(
     _cleanup_local()
 
     # 1. Run classify_cgnat_allocation() concurrently on both hosts
-    rem_cgnat_out = f"{remote_dir}/results_p6/p6_t1_cgnat_node.json"
+    rem_cgnat_out = f"{remote_dir}/results/p6/p6_t1_cgnat_node.json"
     rem_cgnat_cmd = (
-        f"mkdir -p {remote_dir}/results_p6; "
+        f"mkdir -p {remote_dir}/results/p6; "
         f"PYTHONPATH={remote_dir}/src python3 -c "
         "\"import json, pathlib; from hysterianet.nat4_punch import classify_cgnat_allocation; "
         "res = classify_cgnat_allocation(seq_sockets=8, timeout_sec=1.0); "
@@ -707,7 +707,7 @@ def run_p6_test1(
     write_targets_file(win_targets, str(win_targets_file))
     write_targets_file(node_targets, str(node_targets_file))
 
-    rem_targets_dir = f"{remote_dir}/results_p6"
+    rem_targets_dir = f"{remote_dir}/results/p6"
     rc_up, up_out = scp_upload([node_targets_file], rem_targets_dir, timeout=30.0, host=remote_host)
     if rc_up != 0:
         raise RuntimeError(f"Failed to upload node targets file: {up_out}")
@@ -757,7 +757,7 @@ def run_p6_test1(
     if not local_udp_bin:
         raise RuntimeError("Local native hysteria_udp binary not found. Run native/build.py first.")
     rem_udp_bin = f"{remote_dir}/native/build/hysteria_udp"
-    rem_punch_out = f"{remote_dir}/results_p6/p6_t1_punch_node.json"
+    rem_punch_out = f"{remote_dir}/results/p6/p6_t1_punch_node.json"
     win_punch_out = RESULTS_DIR / "p6_t1_punch_win.json"
 
     win_pre_stun_arg = ",".join(win_pre_stun)
@@ -905,13 +905,13 @@ def run_p6_test2(
         cb_out = Path(td) / "p6_t2_client_bridge.json"
         cons_out = Path(td) / "p6_t2_consumer.json"
         try:
-            rem_mock_out = f"{remote_dir}/results_p6/p6_t2_mock_sunshine.json"
-            rem_host_out = f"{remote_dir}/results_p6/p6_t2_host_bridge.json"
+            rem_mock_out = f"{remote_dir}/results/p6/p6_t2_mock_sunshine.json"
+            rem_host_out = f"{remote_dir}/results/p6/p6_t2_host_bridge.json"
             mock_dur = duration_sec + 35.0
 
             # 1. Remote mock_sunshine requesting 50.0 Mbps
             rem_mock_cmd = (
-                f"mkdir -p {remote_dir}/results_p6; "
+                f"mkdir -p {remote_dir}/results/p6; "
                 f"rm -f {rem_mock_out} /tmp/hn_p6_t2_mock.log; "
                 f"PYTHONPATH={remote_dir}/src nohup python3 -u -m hysterianet.mock_sunshine "
                 f"--bind-ip 127.0.0.1 --http-port {ms_http} --https-port {ms_https} --rtsp-port {ms_rtsp} "
@@ -1375,8 +1375,8 @@ def _run_one_t3_case(
     duration_sec: float = 15.0,
     bitrate_mbps: float = 55.0,
 ) -> Dict[str, Any]:
-    rem_driver = f"{remote_dir}/results_p6/p6_t3_driver.py"
-    rem_out = f"{remote_dir}/results_p6/{out_name}"
+    rem_driver = f"{remote_dir}/results/p6/p6_t3_driver.py"
+    rem_out = f"{remote_dir}/results/p6/{out_name}"
     cmd = (
         f"rm -f {rem_out}; "
         f"python3 -u {rem_driver} {remote_dir} {base_loss:.4f} {duration_sec:.1f} {rem_out} {bitrate_mbps:.1f}"
@@ -1411,12 +1411,12 @@ def run_p6_test3(
         flush=True,
     )
     cleanup_remote(remote_host)
-    ssh_run(f"mkdir -p {remote_dir}/results_p6", timeout=20.0, host=remote_host)
+    ssh_run(f"mkdir -p {remote_dir}/results/p6", timeout=20.0, host=remote_host)
 
     with tempfile.TemporaryDirectory() as td:
         drv_local = Path(td) / "p6_t3_driver.py"
         drv_local.write_text(_REMOTE_T3_DRIVER, encoding="utf-8")
-        rc, out = scp_upload([drv_local], f"{remote_dir}/results_p6", timeout=30.0, host=remote_host)
+        rc, out = scp_upload([drv_local], f"{remote_dir}/results/p6", timeout=30.0, host=remote_host)
         if rc != 0:
             raise RuntimeError(f"Failed to upload p6_t3_driver.py: {out}")
 

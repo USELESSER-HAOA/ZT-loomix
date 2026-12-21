@@ -2,7 +2,7 @@
 
 > **执行时间**：2026-12-20（UTC 09:08–09:10）
 > **实测环境**：本机 Windows 10/11（ZeroTier `10.0.0.100`，真实 `Sunshine v2026.608.173618.杂鱼`，Python `3.10.6`） ↔ 远端 Ubuntu `10.0.0.219`（`ztv5ask6kc`，Python `3.12.3`，`cryptography 41.0.7`） ↔ 零中转公网信令 VPS `<VPS_PUBLIC_IP>`（`http://<VPS_PUBLIC_IP>/hysteria-sig`，`≤ 8192 B/s` 硬限速，`data_relay_bytes == 0`）
-> **原始数据**：[`results_p3/`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3) 目录下全部 16 个原始 JSON 文件
+> **原始数据**：[`results/p3/`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3) 目录下全部 16 个原始 JSON 文件
 > **安全声明**：全程**未修改** `C:\Program Files\Sunshine\config\*`，**未向真实 Sunshine 发送 `/launch`**（避免触发 `ensure_only_display + ZakoHDR` 切换屏幕），**未修改**任何 Windows 防火墙规则；全仓库零硬编码密码。
 
 ---
@@ -51,7 +51,7 @@ flowchart LR
 
 ## 2. 测试 A：3 节点 ZeroTier 自发现 + 真实 Sunshine 只读探测
 
-原始 JSON：[`test_a_mesh_node1.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_a_mesh_node1.json)、[`test_a_mesh_node2.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_a_mesh_node2.json)、[`test_a_mesh_node3.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_a_mesh_node3.json)、[`test_a_real_sunshine_probe.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_a_real_sunshine_probe.json)
+原始 JSON：[`test_a_mesh_node1.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_a_mesh_node1.json)、[`test_a_mesh_node2.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_a_mesh_node2.json)、[`test_a_mesh_node3.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_a_mesh_node3.json)、[`test_a_real_sunshine_probe.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_a_real_sunshine_probe.json)
 
 ### 2.1 三节点互发现记录（零手工填 Host IP）
 
@@ -83,8 +83,8 @@ flowchart LR
 两轮均在**同一条真实跨网 ZeroTier 链路**（`10.0.0.219 ↔ 10.0.0.100`）、**同一 `mock_sunshine` 15.0 Mbps / 60fps / `packetsize=1200` / `GOP=60` 视频源**、**同一 `5.0 Mbps / 80%` 阻断阈值**（`cooldown=60s`）下执行；两端均零手工填 Host IP，通过 `ZTMeshNode` 自动发现。
 
 原始 JSON：
-- 测试 B：[`test_b_baseline_consumer.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_b_baseline_consumer.json)、[`test_b_baseline_host_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_b_baseline_host_bridge.json)、[`test_b_baseline_client_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_b_baseline_client_bridge.json)、[`test_b_baseline_mock_sunshine.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_b_baseline_mock_sunshine.json)
-- 测试 C：[`test_c_hysteria_consumer.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_c_hysteria_consumer.json)、[`test_c_hysteria_host_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_c_hysteria_host_bridge.json)、[`test_c_hysteria_client_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_c_hysteria_client_bridge.json)、[`test_c_hysteria_mock_sunshine.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_c_hysteria_mock_sunshine.json)
+- 测试 B：[`test_b_baseline_consumer.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_b_baseline_consumer.json)、[`test_b_baseline_host_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_b_baseline_host_bridge.json)、[`test_b_baseline_client_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_b_baseline_client_bridge.json)、[`test_b_baseline_mock_sunshine.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_b_baseline_mock_sunshine.json)
+- 测试 C：[`test_c_hysteria_consumer.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_c_hysteria_consumer.json)、[`test_c_hysteria_host_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_c_hysteria_host_bridge.json)、[`test_c_hysteria_client_bridge.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_c_hysteria_client_bridge.json)、[`test_c_hysteria_mock_sunshine.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_c_hysteria_mock_sunshine.json)
 
 | 指标 | 测试 B：Baseline（单五元组，`30s`） | 测试 C：HysteriaNet（`K=8, S=2, T_hop=15s, 10%` 丢包 + 黑洞，`45s`） | 对比变化 |
 | :--- | :---: | :---: | :--- |
@@ -117,12 +117,12 @@ flowchart LR
 
 | 阶段 | 原始 JSON | `rx_bytes` | `tx_bytes` | `total_bytes` | `peak_1s_bps` | `requests` | **`data_relay_bytes`** | `413/429` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 测试 A（3 节点自发现） | [`test_a_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_a_vps_stats.json) | `1,462` | `3,176` | `4,638` | `3,245.0 B/s` | `3` | **`0`** | `0 / 0` |
-| 测试 B（Baseline） | [`test_b_baseline_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_b_baseline_vps_stats.json) | `2,752` | `5,029` | `7,781` | `1,706.0 B/s` | `5` | **`0`** | `0 / 0` |
-| 测试 C（HysteriaNet） | [`test_c_hysteria_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_c_hysteria_vps_stats.json) | `3,123` | `6,010` | `9,133` | `1,680.0 B/s` | `6` | **`0`** | `0 / 0` |
-| 测试 D（终态审计） | [`test_d_hygiene.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_d_hygiene.json) | `3,263` | `6,437` | `9,700` | `1,680.0 B/s` | `7` | **`0`** | `0 / 0` |
+| 测试 A（3 节点自发现） | [`test_a_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_a_vps_stats.json) | `1,462` | `3,176` | `4,638` | `3,245.0 B/s` | `3` | **`0`** | `0 / 0` |
+| 测试 B（Baseline） | [`test_b_baseline_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_b_baseline_vps_stats.json) | `2,752` | `5,029` | `7,781` | `1,706.0 B/s` | `5` | **`0`** | `0 / 0` |
+| 测试 C（HysteriaNet） | [`test_c_hysteria_vps_stats.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_c_hysteria_vps_stats.json) | `3,123` | `6,010` | `9,133` | `1,680.0 B/s` | `6` | **`0`** | `0 / 0` |
+| 测试 D（终态审计） | [`test_d_hygiene.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_d_hygiene.json) | `3,263` | `6,437` | `9,700` | `1,680.0 B/s` | `7` | **`0`** | `0 / 0` |
 
-**测试 D 清理结果**（[`test_d_hygiene.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results_p3/test_d_hygiene.json)）：
+**测试 D 清理结果**（[`test_d_hygiene.json`](file:///c:/Users/haoa/Downloads/HysteriaNet/results/p3/test_d_hygiene.json)）：
 - 远端 `10.0.0.219`：`CLEANUP_DONE`，无任何 `hysterianet` / `moonlight_consumer` / `sunshine_bridge` / `zt_mesh` / `mock_sunshine` 残留进程；原有 `zerotier-one`（PID `450519`）与 `hysteria client`（PID `3519558`）完好在线。
 - 本机真实 Sunshine：`http_status=200`，`SunshineVersion=Sunshine v2026.608.173618.杂鱼`，**`state=SUNSHINE_SERVER_FREE`**，`currentgame=0`，`PairStatus=0`。
 - 注：`haoa` 非 root 用户执行 `zerotier-cli` 提示无 `authtoken.secret` 读取权限，但不影响 `zerotier-one` 正常运行与本轮全链路通信。

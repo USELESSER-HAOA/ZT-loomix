@@ -25,7 +25,7 @@
 | **可选配置示例** | `configs/local.conf.loomix.example` | — | — | — | 默认零配置开启 |
 
 - 零硬编码扫描：`ext/loomix/`、`patches/zerotier-1.16.2-loomix.patch`、`configs/local.conf.loomix.example`、`scripts/deploy_zt_loomix.py` 及双端二进制共 `9/9` 文件均 **0 命中**（无 VPS 公网 IP、无密码明文）。
-- 原始结果：`results_p8/linux_x64_loomix_verify.json`、`results_p8/win_x64_loomix_verify.json`、`results_p8/live_deploy_220_219.json`。
+- 原始结果：`results/p8/linux_x64_loomix_verify.json`、`results/p8/win_x64_loomix_verify.json`、`results/p8/live_deploy_220_219.json`。
 
 ## 4. `10.0.0.220` 与 `10.0.0.219` 实机部署状态
 

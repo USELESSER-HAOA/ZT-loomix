@@ -59,6 +59,7 @@ ZT-loomix/
 ├── docs/                     # 使用文档、开发者文档与架构/实测报告
 ├── native/                   # 独立纯 C11 加速库与驻留桥接参考实现
 ├── patches/                  # 基于 ZeroTierOne 1.16.2 的可复现 UTF-8 补丁
+├── results/                  # 按阶段归档的脱敏基准测试与部署验证数据 (p2–p8)
 ├── scripts/                  # 双端构建、原子部署、跨端验证、env_config 与敏感信息扫描脚本
 ├── src/hysterianet/          # Python 参考原型、信令服务端与自适应带宽算法
 ├── tests/                    # 单元测试套件 (48 tests)

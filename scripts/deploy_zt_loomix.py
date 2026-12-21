@@ -34,7 +34,7 @@ from env_config import load_default_envs  # noqa: E402
 load_default_envs(ROOT, ("configs/build.env", "deploy/deploy.env"))
 
 LIN_BIN = ROOT / "dist" / "linux-x86_64" / "zerotier-one"
-OUT_JSON = ROOT / "results_p8" / "live_deploy_220_219.json"
+OUT_JSON = ROOT / "results" / "p8" / "live_deploy_220_219.json"
 SSH_KEY_220 = Path(os.environ.get("VM_SSH_KEY", ""))
 WSL_DISTRO = os.environ.get("NODE_WSL_DISTRO", os.environ.get("LOOMIX_WSL_DISTRO", "Ubuntu-24.04"))
 VM_HOST_TARGET = os.environ.get("VM_HOST", "")

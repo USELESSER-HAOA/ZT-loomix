@@ -1,6 +1,6 @@
 # 06 — HysteriaNet Phase 4 双向带宽自适应、拥塞门控 FEC 与相关性丢包守卫实测报告
 
-> **诚实性声明**：本报告所有数据均直接源自 `results_p4/*.json`（最终 `#60` 代码、`38/38` 单元测试全绿）与 `results_p3/*.json` 对照基线，无挑拣、无伪造。报告如实披露本机无 IPv6 时 ZeroTier Planet 中转 `~47–55 ms` 物理基底、以及 `#60` 轮次 `test1` 受真实中转波动/强制黑洞影响仍有残余丢包（`21.26%`）而非 `< 2%` 的事实。
+> **诚实性声明**：本报告所有数据均直接源自 `results/p4/*.json`（最终 `#60` 代码、`38/38` 单元测试全绿）与 `results/p3/*.json` 对照基线，无挑拣、无伪造。报告如实披露本机无 IPv6 时 ZeroTier Planet 中转 `~47–55 ms` 物理基底、以及 `#60` 轮次 `test1` 受真实中转波动/强制黑洞影响仍有残余丢包（`21.26%`）而非 `< 2%` 的事实。
 
 ---
 
@@ -42,18 +42,18 @@
 | **Host 探测 RTT `P50 / P95 / P99`** | `58.971 / 136.689 / 201.495 ms` | **`48.936` / `133.522` / `188.244 ms`** | **P50 下降 10.0 ms**（贴近空载 `47–50 ms`） |
 | **`client_host_stats_ok` / VPS 中转** | `False` / `0 B` | **`True` / `0 B`** | 闭环完整，`peak=2861 B/s < 10 KB/s` |
 
-> **参考对照（同链上一轮 `#58` 实测）**：同一物理 ZeroTier 链路上 `#58` 版本在 Planet 波动较轻时达到 **`complete_frames = 2,430 / 2,697 (90.10%)`**、**`IDR = 38 / 45 (84.44%)`**、**`rtp_loss = 4.86%`**、**`c_est = 22.733M`**、**`wire_budget = 20.005M`**、**`fec = L2 (12,4)`**、**`failovers = 3`**、**`rtt_p50 = 49.227 ms`**；落盘 `results_p4/` 以最新 `38/38 OK` 的 `#60` 代码实测为准。
+> **参考对照（同链上一轮 `#58` 实测）**：同一物理 ZeroTier 链路上 `#58` 版本在 Planet 波动较轻时达到 **`complete_frames = 2,430 / 2,697 (90.10%)`**、**`IDR = 38 / 45 (84.44%)`**、**`rtp_loss = 4.86%`**、**`c_est = 22.733M`**、**`wire_budget = 20.005M`**、**`fec = L2 (12,4)`**、**`failovers = 3`**、**`rtt_p50 = 49.227 ms`**；落盘 `results/p4/` 以最新 `38/38 OK` 的 `#60` 代码实测为准。
 
 ---
 
 ## 3. 高带宽扩展与全量程自适应验证（`20M ~ 1000M`）
 
 ### 3.1 `P4-Test 2`：远端 `10.0.0.219` 8 核 Loopback（无手工提示，`10M` 起步）
-配置：`initial=10.0M, max=1000.0M, req=70.0M, base_loss=5%, 30ms 模拟 RTT, 5.0M/80% 阻断, 25s`（`results_p4/p4_test2_loopback_*.json`）：
+配置：`initial=10.0M, max=1000.0M, req=70.0M, base_loss=5%, 30ms 模拟 RTT, 5.0M/80% 阻断, 25s`（`results/p4/p4_test2_loopback_*.json`）：
 - **自动突破 20M**：`c_est` 自动爬升至 **`34.409 Mbps`**（`wire_budget = 30.28 Mbps`），活跃子流自动扩展至 **`active_count = 17`**（`+4` 热备），`mock_sunshine` 从 `70.0M` 自适应调整至 `20.277M`（`32` 次调控）。
 - **串流质量**：净视频码率 **`23.4439 Mbps`**，完整帧 **`1,389 / 1,497 (92.79%)`**（`55.56 fps`），IDR **`22 / 25 (88.0%)`**，FEC 稳定在 **`L2 (12,4)`**（恢复 `3,004` 包），Consumer `rtp_loss = 7.54%`（桥 `post_fec_loss = 5.71%`），`max_single_tuple = 3.9076 Mbps < 5.0M`，**`trips = 0`**，**`rtt_p50 = 32.585 ms`**（`P95 = 121.085 ms`，`P99 = 240.097 ms`），`corr_cong = 8 / suppressed = 237`。
 
-### 3.2 确定性全量程缩放轨迹（`results_p4/p4_scaling_1000m.json`）
+### 3.2 确定性全量程缩放轨迹（`results/p4/p4_scaling_1000m.json`）
 
 | 场景 | 真实瓶颈 | 初始/编码请求 | 最终 `c_est` | `wire_budget` | 推荐 `K_active` | 验证结论 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -89,4 +89,4 @@
 | 公网 VPS `http://<VPS_PUBLIC_IP>/hysteria-sig/stats` | `total_bytes=10267, peak_1s_bps=2861.0 (< 10 KB/s), data_relay_bytes=0, 413/429=0` | ✅ |
 | 全量单元测试（`PYTHONPATH=src python -m unittest discover -s tests`） | **`Ran 38 tests in 32.556s — OK`** | ✅ |
 
-**原始数据文件（`results_p4/`）**：`p4_scaling_1000m.json`、`p4_test1_{host_bridge,client_bridge,consumer,mock_sunshine,vps_stats}.json`、`p4_test2_loopback_{host_bridge,client_bridge,consumer,mock_sunshine}.json`、`p4_test3_hygiene.json`。
+**原始数据文件（`results/p4/`）**：`p4_scaling_1000m.json`、`p4_test1_{host_bridge,client_bridge,consumer,mock_sunshine,vps_stats}.json`、`p4_test2_loopback_{host_bridge,client_bridge,consumer,mock_sunshine}.json`、`p4_test3_hygiene.json`。

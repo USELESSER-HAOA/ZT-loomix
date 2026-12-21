@@ -1,6 +1,6 @@
 # 07 — HysteriaNet Phase 5 原生 C11 数据面加速、`STARTUP` 过冲抑制与 12-STUN NAT4 取证打洞实测报告
 
-> **诚实性声明**：本报告所有指标均直接源自 `results_p5/*.json`（以及对照基线 `results_p3/*.json`、`results_p4/*.json`、`results/s4_stress_50m.json`），零挑拣、零伪造、零硬编码凭据。对于真实跨网纯 IPv4 NAT4 打洞仍未穿透（`punched=false`）、无 IPv6 环境下 ZeroTier Planet 中转基底仍为 `~47–55 ms`、`p5_t2` 残余丢包为 `6.43%` 等事实，本报告均如实披露原始数据与物理根因。
+> **诚实性声明**：本报告所有指标均直接源自 `results/p5/*.json`（以及对照基线 `results/p3/*.json`、`results/p4/*.json`、`results/p2/s4_stress_50m.json`），零挑拣、零伪造、零硬编码凭据。对于真实跨网纯 IPv4 NAT4 打洞仍未穿透（`punched=false`）、无 IPv6 环境下 ZeroTier Planet 中转基底仍为 `~47–55 ms`、`p5_t2` 残余丢包为 `6.43%` 等事实，本报告均如实披露原始数据与物理根因。
 
 ---
 
@@ -50,7 +50,7 @@
 
 ## 3. 方向 ③：12 异源 STUN CGNAT 分桶取证与原生 C `192` Socket `1,000 pps` 打洞实测
 
-### 3.1 12 异源 STUN 并发取证表（`results_p5/p5_t1_cgnat_win.json` & `p5_t1_cgnat_node.json`）
+### 3.1 12 异源 STUN 并发取证表（`results/p5/p5_t1_cgnat_win.json` & `p5_t1_cgnat_node.json`）
 
 两台主机均成功并发解析出 **`9` 个不同公网 IPv4**，其中 **`8/9` 可达**（仅 `stun.sipgate.net:3478` 双端均超时）：
 
@@ -73,7 +73,7 @@
 | `stun.voip.blackberry.com:3478` | `56525`（桶 1）/ `250.0 ms` | `19053` / `255.56 ms` |
 | `stun.sipgate.net:3478` | 超时（`ok=false`） | 超时（`ok=false`） |
 
-### 3.2 原生 C `hysteria_udp punch` 同步跨网打洞结果（`results_p5/p5_t1_*.json`）
+### 3.2 原生 C `hysteria_udp punch` 同步跨网打洞结果（`results/p5/p5_t1_*.json`）
 
 协调房间 `p5-nat4-1797764874`（token `0a14ada1`），经 VPS `/sync` + `/register` + `/punch` 对齐 `server_start_ms=1797764881126`（`win_offset=-911.17 ms / vps_rtt=57.43 ms`，`node_offset=+29.58 ms / vps_rtt=51.97 ms`）：
 
@@ -128,7 +128,7 @@
 2. **`p5_t2` 的 `rtp_loss = 6.43%`**：已较 Phase 4（`21.26%`）大幅下降 `14.83 pp`，但叠加了 `t=12.0s` 注入的 `483` 个强制黑洞丢包、`10%` 基线丢包以及 `t=24.623s` `PROBE_BW` 短暂上探至 `49.455M`（`loss=12.75%`），加上 Planet 自身波动，尚未稳压到 `< 2%`。而在无中转干扰的纯 C `p5_t3` 中，**`loss=5% → 0.023%`、`loss=10% → 0.582%`** 已稳远低于 `2%`。
 3. **生产化下一步**：将 `sunshine_bridge.py` 的热路径发/收包循环与 `RS/GCRA` 进一步整体下沉进 `hysteria_udp`（消除 Python 进程间 UDP 与 GIL 调度），并针对 `NAT4_MULTI_L` 增加更宽的目标窗口/锚定端口复用。
 
-### 6.2 卫生与安全审计（`results_p5/p5_t4_hygiene.json`）
+### 6.2 卫生与安全审计（`results/p5/p5_t4_hygiene.json`）
 
 | 审计项 | 实测结果 | 状态 |
 | :--- | :--- | :---: |
@@ -140,7 +140,7 @@
 
 ---
 
-## 7. 原始数据文件清单（`results_p5/`）
+## 7. 原始数据文件清单（`results/p5/`）
 
 - `p5_t1_cgnat_win.json`、`p5_t1_cgnat_node.json`、`p5_t1_coord.json`、`p5_t1_punch_win.json`、`p5_t1_punch_node.json`、`p5_t1_vps_stats.json`
 - `p5_t2_summary.json`、`p5_t2_consumer.json`、`p5_t2_host_bridge.json`、`p5_t2_client_bridge.json`、`p5_t2_mock_sunshine.json`、`p5_t2_vps_stats.json`

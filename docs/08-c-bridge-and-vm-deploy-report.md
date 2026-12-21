@@ -1,6 +1,6 @@
 # 08 — HysteriaNet Phase 6 纯 C11 驻留桥接守护进程、锚定 `256×2000pps` NAT4 打洞与 Ubuntu Sunshine VM 部署报告
 
-> **诚实性声明**：本报告所有指标均直接源自 `results_p6/*.json`（以及对照基线 `docs/07-native-startup-nat4-report.md`、`results_p5/*.json`、`results_p4/*.json`、`results_p3/*.json` 与 `results/s4_stress_50m.json`），零挑拣、零伪造、零硬编码凭据。对于真实跨网纯 IPv4 NAT4 打洞仍未穿透（`punched=false`）、`p6_t2` 跨 Planet 中转环境下 `rtp_loss=4.84%` / `IDR=62.22%` / `frames=81.78%`、`p6_t3 loss10` 完整帧率为 `92.21%`（未满 `95%` 目标但 `rtp_loss=0.87% < 2%`）、以及目标 VM `10.0.0.220` 当前 `SUNSHINE_SERVER_BUSY` 等事实，本报告均如实披露原始数据与根因。
+> **诚实性声明**：本报告所有指标均直接源自 `results/p6/*.json`（以及对照基线 `docs/07-native-startup-nat4-report.md`、`results/p5/*.json`、`results/p4/*.json`、`results/p3/*.json` 与 `results/p2/s4_stress_50m.json`），零挑拣、零伪造、零硬编码凭据。对于真实跨网纯 IPv4 NAT4 打洞仍未穿透（`punched=false`）、`p6_t2` 跨 Planet 中转环境下 `rtp_loss=4.84%` / `IDR=62.22%` / `frames=81.78%`、`p6_t3 loss10` 完整帧率为 `92.21%`（未满 `95%` 目标但 `rtp_loss=0.87% < 2%`）、以及目标 VM `10.0.0.220` 当前 `SUNSHINE_SERVER_BUSY` 等事实，本报告均如实披露原始数据与根因。
 
 ---
 
@@ -17,7 +17,7 @@
   - `deploy/deploy_vm_sunshine.py`、`deploy/systemd/hysteria-zt-mesh.service`、`deploy/systemd/hysteria-bridge-host.service`：面向 `<VM_USER>@10.0.0.220`（真实 Sunshine `hostname=Elysia`）的一键生产部署套件（见 §6）。
 - **编排脚本**：`scripts/run_p6_bench.py`（凭据仅读 `os.environ["NODE_PW"]`/`VPS_PW`，安全 `[h]` bracket `pkill` 模式防止自杀，含 `deploy`/`test1`/`test2`/`test3`/`test4` 全流程）。
 
-### 1.2 远端 `10.0.0.219` 原生编译结果（`results_p6/p6_deploy.json`）
+### 1.2 远端 `10.0.0.219` 原生编译结果（`results/p6/p6_deploy.json`）
 
 | 编译环境 / 产物 | 文件大小 | 编译选项 | 警告数 | 校验状态 |
 | :--- | :---: | :---: | :---: | :---: |
@@ -63,14 +63,14 @@
 
 ## 3. 锚定 `--pre-stun` + `256` Socket `2,000 pps` 扩窗 `400`/簇真实跨网 NAT4 打洞（`p6_t1`）
 
-### 3.1 12 异源 STUN 并发取证（`results_p6/p6_t1_cgnat_*.json`）
+### 3.1 12 异源 STUN 并发取证（`results/p6/p6_t1_cgnat_*.json`）
 
 | 端节点 | 公网 IP | 可达 / 解析 IP | 判定模式 | 桶数 | 连续 8 socket 模式 | `stride / IQR` | 耗时 | 最快 STUN | 端口桶分布明细 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **WIN (`10.0.0.100`)** | `<CLIENT_PUBLIC_IP>` | **`8 / 9`**（8 异源可达 IP，`sipgate` 超时） | **`NAT4_MULTI_L`** | **`3`** | `round_robin_buckets` | `1 / 0` | `1.359 s` | `bilibili` (`32.0 ms`) | **桶 0**：`20844–20853` (`stride=1, same=3/seq=6`)<br>**桶 1**：`28152–28159` (`stride=1, same=5/seq=1`)<br>**桶 2**：`43776` (`seq=1`，单次跳跃命中第 3 簇！) |
 | **NODE (`10.0.0.219`)** | `<REMOTE_PUBLIC_IP>` | **`8 / 9`**（8 异源可达 IP，`sipgate` 超时） | **`NAT4_L`** | **`1`** | `fixed_bucket_linear` | `1 / 0` | `1.346 s` | `bilibili` (`34.86 ms`) | **桶 0**：`17665–17708` (`stride=1, same=8/seq=8`) |
 
-### 3.2 锚定端口 + `256×2000 pps` 扩窗同步打洞实测（`results_p6/p6_t1_*.json`）
+### 3.2 锚定端口 + `256×2000 pps` 扩窗同步打洞实测（`results/p6/p6_t1_*.json`）
 
 协调房间 `p6-nat4-1797766381`（token `0820390f`），经 VPS `/sync` + `/register` + `/punch` 同步 `server_start_ms=1797766389425`（`win_offset=-886.83 ms / vps_rtt=165.19 ms`，`node_offset=+8.20 ms / vps_rtt=52.40 ms`）：
 
@@ -124,7 +124,7 @@
 
 ## 6. 目标 Ubuntu Sunshine VM（`<VM_USER>@10.0.0.220` / `Elysia`）部署说明与就绪状态
 
-### 6.1 只读就绪核验（`results_p6/p6_t4_hygiene.json` & `#83`）
+### 6.1 只读就绪核验（`results/p6/p6_t4_hygiene.json` & `#83`）
 - **Sunshine 状态**（`http://10.0.0.220:47989/serverinfo`）：HTTP **`200`**、`<hostname>Elysia</hostname>`、`<LocalIP>10.0.0.220</LocalIP>`、`<HttpsPort>47984</HttpsPort>`、`<ExternalPort>47989</ExternalPort>`、当前 `<state>SUNSHINE_SERVER_BUSY</state>`（`currentgame=881448767`）。
 - **SSH 鉴权现状与解锁指引**：目标机 `sshd` 仅允许 **`publickey`** 登录（禁用密码认证）。协调器已在 `#83` 确认用户提供的 SSH 私钥可直连 `<VM_USER>@10.0.0.220`（`Linux elysia` / Ubuntu 24.04.5 / 8 vCPU / 11 GiB RAM / ZeroTier 网卡 `ztv5ask6kc` 当前 MTU `1300` / 已有 `zt-mtu.service` / `ufw` 未启用 / Sunshine 配置位于 `/home/h2so4/.config/sunshine/sunshine.conf` 且为 **user systemd** 服务）。
   - *若在其他机器使用密码部署*，需先用已有公钥登录，将目标 `sshd_config` 的 `PasswordAuthentication` 临时放行，或更推荐继续直接上传公钥至 `~/.ssh/authorized_keys` 使用 `--auth key --identity-file <path>`。
@@ -144,7 +144,7 @@ python deploy/deploy_vm_sunshine.py --host <VM_USER>@10.0.0.220 --auth key --ide
 
 ---
 
-## 7. 现场卫生审计（`results_p6/p6_t4_hygiene.json`）
+## 7. 现场卫生审计（`results/p6/p6_t4_hygiene.json`）
 
 | 审计项 | 实测结果 | 状态 |
 | :--- | :--- | :---: |
@@ -158,7 +158,7 @@ python deploy/deploy_vm_sunshine.py --host <VM_USER>@10.0.0.220 --auth key --ide
 
 ---
 
-## 8. 原始数据文件清单（`results_p6/`）
+## 8. 原始数据文件清单（`results/p6/`）
 
 - `p6_deploy.json`
 - `p6_t1_cgnat_win.json`、`p6_t1_cgnat_node.json`、`p6_t1_targets_win.txt`、`p6_t1_targets_node.txt`、`p6_t1_coord.json`、`p6_t1_punch_win.json`、`p6_t1_punch_node.json`、`p6_t1_vps_stats.json`
@@ -171,7 +171,7 @@ python deploy/deploy_vm_sunshine.py --host <VM_USER>@10.0.0.220 --auth key --ide
 
 ## 7. 目标 VM `<VM_USER>@10.0.0.220`（`Sunshine Elysia`）实机部署与端到端验收记录
 
-验收通过后，已使用用户提供的 SSH 私钥 `id_ed25519`（`--auth key`，`VM_SUDO_PW` 仅经进程环境变量传入、零落盘）完成实机部署与本机联调（原始数据：`results_p6/p6_vm_deploy_verify.json`）：
+验收通过后，已使用用户提供的 SSH 私钥 `id_ed25519`（`--auth key`，`VM_SUDO_PW` 仅经进程环境变量传入、零落盘）完成实机部署与本机联调（原始数据：`results/p6/p6_vm_deploy_verify.json`）：
 
 | 验收项 | 实测结果 | 状态 |
 | :--- | :--- | :---: |

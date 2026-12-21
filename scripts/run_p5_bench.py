@@ -1,6 +1,6 @@
 """Phase 5 end-to-end benchmark orchestrator (C11 native accel + STARTUP cap + 12-STUN NAT4 punch).
 
-Tests executed (raw JSON saved to results_p5/):
+Tests executed (raw JSON saved to results/p5/):
   1. `deploy`: Upload latest `src/hysterianet/*.py` and `native/` to `<NODE_USER>@10.0.0.219:<USER_HOME>/hysterianet/`,
      run `python3 native/build.py` (gcc -O3 -> libhysteria_native.so + hysteria_udp), and verify
      `native_accel.is_available() == True` and `find_native_udp_binary()` is present.
@@ -46,7 +46,7 @@ from urllib.parse import urlparse
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
 NATIVE_DIR = REPO_ROOT / "native"
-RESULTS_DIR = REPO_ROOT / "results_p5"
+RESULTS_DIR = REPO_ROOT / "results" / "p5"
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -469,7 +469,7 @@ def _extract_json_obj(text: str) -> Dict[str, Any]:
 def deploy_remote(host: str = DEFAULT_REMOTE_HOST, remote_dir: str = DEFAULT_REMOTE_DIR) -> Dict[str, Any]:
     print(f"\n================ P5 DEPLOY: {host}:{remote_dir} ================", flush=True)
     rc, out = ssh_run(
-        f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/native {remote_dir}/results_p5",
+        f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/native {remote_dir}/results/p5",
         timeout=30.0,
         host=host,
     )
@@ -592,7 +592,7 @@ def run_p5_test1(
     _cleanup_local()
 
     # 1. Run classify_cgnat_allocation() concurrently on Windows and remote node
-    rem_cgnat_out = f"{remote_dir}/results_p5/p5_t1_cgnat_node.json"
+    rem_cgnat_out = f"{remote_dir}/results/p5/p5_t1_cgnat_node.json"
     rem_cgnat_cmd = (
         f"PYTHONPATH={remote_dir}/src python3 -c "
         "\"import json, pathlib; from hysterianet.nat4_punch import classify_cgnat_allocation; "
@@ -685,7 +685,7 @@ def run_p5_test1(
         if not local_udp_bin:
             raise RuntimeError("Local native hysteria_udp binary not found. Run native/build.py first.")
         rem_udp_bin = f"{remote_dir}/native/build/hysteria_udp"
-        rem_punch_out = f"{remote_dir}/results_p5/p5_t1_punch_node.json"
+        rem_punch_out = f"{remote_dir}/results/p5/p5_t1_punch_node.json"
         win_punch_out = RESULTS_DIR / "p5_t1_punch_win.json"
 
         node_targets_csv = ",".join(str(p) for p in node_targets)
@@ -858,8 +858,8 @@ def run_p5_test2(
         cb_out = Path(td) / "p5_t2_client_bridge.json"
         cons_out = Path(td) / "p5_t2_consumer.json"
         try:
-            rem_mock_out = f"{remote_dir}/results_p5/p5_t2_mock_sunshine.json"
-            rem_host_out = f"{remote_dir}/results_p5/p5_t2_host_bridge.json"
+            rem_mock_out = f"{remote_dir}/results/p5/p5_t2_mock_sunshine.json"
+            rem_host_out = f"{remote_dir}/results/p5/p5_t2_host_bridge.json"
             mock_dur = duration_sec + 35.0
 
             # 1. Start mock_sunshine requesting 50.0 Mbps
@@ -1111,7 +1111,7 @@ def _run_one_native_bench(
     duration_sec: float = 15.0,
 ) -> Dict[str, Any]:
     rem_bin = f"{remote_dir}/native/build/hysteria_udp"
-    rem_out = f"{remote_dir}/results_p5/{out_name}"
+    rem_out = f"{remote_dir}/results/p5/{out_name}"
     cmd = (
         f"rm -f {rem_out}; "
         f"{rem_bin} dataplane-bench --mode loopback "

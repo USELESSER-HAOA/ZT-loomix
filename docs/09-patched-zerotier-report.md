@@ -53,8 +53,8 @@
 
 | 平台 | JSON 文件 | `valid` | `world_id` | Root ID | 提取 `stable_endpoints` | 自动派生 `signaling_urls` |
 | --- | --- | :---: | ---: | --- | --- | --- |
-| Linux `x86_64` | `results_p7/linux_x64_planet.json` | `true` | `149604618` | `<ZT_PLANET_ROOT>` | `["<VPS_PUBLIC_IP>/9994"]` | `["http://<VPS_PUBLIC_IP>/hysteria-sig"]` |
-| Windows `x86_64` | `results_p7/win_x64_planet.json` | `true` | `149604618` | `<ZT_PLANET_ROOT>` | `["<VPS_PUBLIC_IP>/9994"]` | `["http://<VPS_PUBLIC_IP>/hysteria-sig"]` |
+| Linux `x86_64` | `results/p7/linux_x64_planet.json` | `true` | `149604618` | `<ZT_PLANET_ROOT>` | `["<VPS_PUBLIC_IP>/9994"]` | `["http://<VPS_PUBLIC_IP>/hysteria-sig"]` |
+| Windows `x86_64` | `results/p7/win_x64_planet.json` | `true` | `149604618` | `<ZT_PLANET_ROOT>` | `["<VPS_PUBLIC_IP>/9994"]` | `["http://<VPS_PUBLIC_IP>/hysteria-sig"]` |
 
 `--hysteria-selftest --compat-test` 在 Linux 与 Windows 双端均返回：
 - `ok=true`, `ssse3=true`, `wire_pack_unpack_ok=true`, `rs_cauchy_3_erasure_ok=true`, `cap_negotiation_ok=true`, `bw_budget_invariant_ok=true`。
@@ -88,15 +88,15 @@
 
 全部测试均使用独立临时 homeDir 与自定义端口（`19993..19997`），未触碰本机 `C:\ProgramData\ZeroTier\One\`、`sunshine.conf` 与 `10.0.0.219` 系统 `zerotier-one`（PID `450519`）。
 
-1. **Windows 零配置默认值 & Opt-Out 验证（`results_p7/win_x64_daemon_smoke.json`）**：
+1. **Windows 零配置默认值 & Opt-Out 验证（`results/p7/win_x64_daemon_smoke.json`）**：
    - 无 `local.conf`（默认）：`version="1.16.2"`, `online=true`, **`enabled=true`**, **`running=true`**, `kActive=8`, `activePorts=[52920..52927]`, `signalingUrls=["http://<VPS_PUBLIC_IP>/hysteria-sig"]`, **`signalingSuccess=1, signalingFail=0`**, `planetPassedPkts=6, planetRelayDroppedPkts=0`。
    - `local.conf` 设置 `enabled=false`：`online=true`, `enabled=false`, `running=false`, `activePorts=[]`, `signalingSuccess=0`。
-2. **Linux 同机双守护进程互通（`results_p7/linux_x64_dual_daemon.json`，`nodeA:19994` & `nodeB:19995`）**：
+2. **Linux 同机双守护进程互通（`results/p7/linux_x64_dual_daemon.json`，`nodeA:19994` & `nodeB:19995`）**：
    - 双方均 `version="1.16.2"`, **`online=true`**, `hysteria.running=true`, 自动派生信令 URL `["http://<VPS_PUBLIC_IP>/hysteria-sig"]`；
    - `nodeA`：`signalingSuccess=4, signalingFail=0, signalingPeersDiscovered=3, knownPeers=1, txBytesWire=288`；
    - `nodeB`：`signalingSuccess=4, signalingFail=0, signalingPeersDiscovered=4, knownPeers=1, txBytesWire=384`；
    - VPS `data_relay_bytes` 前/后均为 **`0`**；清理后 `leftover_test_procs=[]`，系统 `zerotier-one` PID `450519` 保持运行。
-3. **Windows ↔ Linux 跨平台实测（`results_p7/cross_os_win_linux_smoke.json`）**：
+3. **Windows ↔ Linux 跨平台实测（`results/p7/cross_os_win_linux_smoke.json`）**：
    - 本地 Windows（`3a063c19d3`, `-p19996`）：`online=true`, `hysteria.running=true`, `signalingSuccess=5`, `signalingPeersDiscovered=5`, `knownPeers=1`, `txBytesWire=480`；
    - 远端 Linux `10.0.0.219`（`cbabe56189`, `-p19997`）：`online=true`, `hysteria.running=true`, `signalingSuccess=7`, `signalingPeersDiscovered=6`, `knownPeers=1`, `txBytesWire=576`；
    - VPS `data_relay_bytes` 前/后均为 **`0`**；双端测试目录均已自动清理。

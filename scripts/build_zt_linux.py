@@ -4,7 +4,7 @@ Builds on remote `<NODE_USER>@10.0.0.219` (Ubuntu 24.04 x86_64, gcc/g++ 13.3.0) 
 `Ubuntu-24.04` `python3` + `pty.fork()`, pulls back `dist/linux-x86_64/zerotier-one`,
 and runs isolated selftest + A/B QoS benchmarks + dual-daemon planet/signaling verification.
 
-Outputs (in `results_p7/`):
+Outputs (in `results/p7/`):
   - `linux_x64_meta.json`
   - `linux_x64_planet.json`
   - `linux_x64_selftest_55m_loss5.json`
@@ -45,7 +45,7 @@ ZT_SRC_DIR = Path(os.environ.get("LOOMIX_ZT_SRC_DIR", str(REPO_ROOT / "third_par
 if not ZT_SRC_DIR.is_absolute():
     ZT_SRC_DIR = REPO_ROOT / ZT_SRC_DIR
 DIST_BIN = REPO_ROOT / "dist" / "linux-x86_64" / "zerotier-one"
-RESULTS_DIR = REPO_ROOT / "results_p7"
+RESULTS_DIR = REPO_ROOT / "results" / "p7"
 LOCAL_PLANET_FALLBACK = Path(os.environ.get("LOOMIX_PLANET_PATH", r"C:\ProgramData\ZeroTier\One\planet"))
 
 DEFAULT_REMOTE_HOST = os.environ.get("LOOMIX_LINUX_BUILD_HOST", "")

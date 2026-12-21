@@ -1,6 +1,6 @@
 """Phase 4 end-to-end adaptive bandwidth benchmark & scaling verifier.
 
-Tests executed (raw JSON saved to results_p4/):
+Tests executed (raw JSON saved to results/p4/):
   1. P4-Test 1 (`test1`): Real cross-network ZeroTier "20M link requesting 50M"
      (10.0.0.219 mock_sunshine @ 50 Mbps + HostBridge [initial=10M, max=1000M,
      ZERO manual 20M hint] -> 10.0.0.100 ClientBridge [auto-discovered via
@@ -12,7 +12,7 @@ Tests executed (raw JSON saved to results_p4/):
      trips == 0, Err < 2%, RTT P50 < 40 ms).
   3. Deterministic scaling trajectories (`scaling`): 20M (req 50M), 200M/20M
      asymmetric, 1000M symmetric (from 10M), and 20M->200M->30M dynamic step.
-     Saved to results_p4/p4_scaling_1000m.json.
+     Saved to results/p4/p4_scaling_1000m.json.
   4. P4-Test 3 (`test3`): Cleanup & hygiene check (zero leftover processes,
      real Sunshine still SUNSHINE_SERVER_FREE, VPS data_relay_bytes == 0).
 
@@ -42,7 +42,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
-RESULTS_DIR = REPO_ROOT / "results_p4"
+RESULTS_DIR = REPO_ROOT / "results" / "p4"
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -336,7 +336,7 @@ def cleanup_remote(host: str = DEFAULT_REMOTE_HOST) -> str:
 
 def deploy_remote(host: str = DEFAULT_REMOTE_HOST, remote_dir: str = DEFAULT_REMOTE_DIR) -> None:
     print(f"[deploy] Preparing {host}:{remote_dir}/src/hysterianet ...", flush=True)
-    rc, out = ssh_run(f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/results_p4", timeout=30.0, host=host)
+    rc, out = ssh_run(f"mkdir -p {remote_dir}/src/hysterianet {remote_dir}/results/p4", timeout=30.0, host=host)
     if rc != 0:
         raise RuntimeError(f"Remote mkdir failed: {out}")
     py_files = sorted((SRC_DIR / "hysterianet").glob("*.py"))
@@ -448,8 +448,8 @@ def run_p4_test1(
         cb_out = Path(td) / "p4_test1_client_bridge.json"
         cons_out = Path(td) / "p4_test1_consumer.json"
         try:
-            rem_mock_out = f"{remote_dir}/results_p4/p4_test1_mock_sunshine.json"
-            rem_host_out = f"{remote_dir}/results_p4/p4_test1_host_bridge.json"
+            rem_mock_out = f"{remote_dir}/results/p4/p4_test1_mock_sunshine.json"
+            rem_host_out = f"{remote_dir}/results/p4/p4_test1_host_bridge.json"
             mock_dur = duration_sec + 35.0
 
             # 1. Start mock_sunshine intentionally requesting 50.0 Mbps!
@@ -675,7 +675,7 @@ def run_p4_test2_loopback(
     cleanup_remote(remote_host)
 
     # Self-contained remote script runs mock_sunshine + HostBridge + ClientBridge + consumer on 10.0.0.219
-    rem_prefix = f"{remote_dir}/results_p4/p4_test2_loopback"
+    rem_prefix = f"{remote_dir}/results/p4/p4_test2_loopback"
     rem_driver = f"""
 PYTHONPATH={remote_dir}/src python3 - <<'PYEOF'
 import json, os, signal, subprocess, sys, tempfile, time, http.client

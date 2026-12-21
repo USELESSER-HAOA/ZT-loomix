@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
-RESULTS_DIR = REPO_ROOT / "results"
+RESULTS_DIR = REPO_ROOT / "results" / "p2"
 DEFAULT_SIG_URL = "http://<VPS_PUBLIC_IP>/hysteria-sig"
 DEFAULT_REMOTE_HOST = "<NODE_USER>@10.0.0.219"
 DEFAULT_REMOTE_DIR = "/tmp/hysterianet-bench"
@@ -248,7 +248,7 @@ def upload_engine(host: str = DEFAULT_REMOTE_HOST, remote_dir: str = DEFAULT_REM
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
     # Prepare directory and reset staging file
-    r = ssh_run(f"rm -rf {remote_dir} && mkdir -p {remote_dir}/results && : > {remote_dir}/pkg.b64", timeout=30, host=host)
+    r = ssh_run(f"rm -rf {remote_dir} && mkdir -p {remote_dir}/results/p2 && : > {remote_dir}/pkg.b64", timeout=30, host=host)
     if r.returncode != 0:
         raise RuntimeError(f"Failed to prepare remote dir: {r.stdout}\n{r.stderr}")
 
@@ -335,7 +335,7 @@ def run_scenario_1(sig_url: str, host: str = DEFAULT_REMOTE_HOST, remote_dir: st
     vps_reset_stats(sig_url, keep_rooms=False)
     room = f"hn-live-s1-{int(time.time())}"
 
-    node_out_remote = f"{remote_dir}/results/s1_punch_node.json"
+    node_out_remote = f"{remote_dir}/results/p2/s1_punch_node.json"
     node_out_local = RESULTS_DIR / "s1_punch_node.json"
     win_out_local = RESULTS_DIR / "s1_punch_win.json"
 
@@ -410,7 +410,7 @@ def run_scenario_2(
     cleanup_remote(host)
     vps_reset_stats(sig_url, keep_rooms=False)
 
-    srv_remote = f"{remote_dir}/results/s2_baseline_server.json"
+    srv_remote = f"{remote_dir}/results/p2/s2_baseline_server.json"
     srv_local = RESULTS_DIR / "s2_baseline_server.json"
     cli_local = RESULTS_DIR / "s2_baseline_client.json"
 
@@ -494,7 +494,7 @@ def run_scenario_3(
     vps_reset_stats(sig_url, keep_rooms=False)
 
     total_ports = k_active + s_warm + extra_spare
-    srv_remote = f"{remote_dir}/results/s3_hysteria_server.json"
+    srv_remote = f"{remote_dir}/results/p2/s3_hysteria_server.json"
     srv_local = RESULTS_DIR / "s3_hysteria_server.json"
     cli_local = RESULTS_DIR / "s3_hysteria_client.json"
 
@@ -588,8 +588,8 @@ def run_scenario_4(
         f"(K={k_active}, S={s_warm}, base_loss={base_loss_rate*100:.0f}%, 30ms RTT, {duration}s) ==="
     )
     cleanup_remote(host)
-    cli_remote = f"{remote_dir}/results/{tag}.json"
-    srv_remote = f"{remote_dir}/results/{tag}.server.json"
+    cli_remote = f"{remote_dir}/results/p2/{tag}.json"
+    srv_remote = f"{remote_dir}/results/p2/{tag}.server.json"
     cli_local = RESULTS_DIR / f"{tag}.json"
     srv_local = RESULTS_DIR / f"{tag}.server.json"
 

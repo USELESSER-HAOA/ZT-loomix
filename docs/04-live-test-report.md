@@ -125,17 +125,17 @@
 3. **ZeroTier 公共中转抖动对 CC 的影响**：场景 3 主测中 Planet 中转 `P95/P99` 抖动（`76.6/99.7ms`）触发了 `cc_backoff_events=15`，导致净吞吐从 13.1M 退避至 8.0M。生产部署时若被迫经中转，应适当抬高 `d_q` 滞回阈值或改用单向延迟分位数滤波；直连稳定链路（如场景 4）则全程 `HOLD`（`0` 次退避）。
 4. **15% 高丢包边界与 FEC 冗余上限**：场景 4b 证明 `max_fec_level=2`（`12,4`）在 15% 丢包下已留有 `2.61%` 残余丢包；若目标链日常丢包 `≥ 15%`，须放开 `(8,4)`（`+50%` 冗余）并增加 `K_active` 至 `22–24`，以维持单五元组 `< 4.0 Mbps` 与残余丢包 `< 0.5%`。
 5. **VPS 原有 `<EXISTING_SITE_DOMAIN>` 反代提示**：部署前 `nginx` 原有 `location /` 即缺少 `proxy_ssl_server_name on;` 而返回 `502`（VPS 直连 `https://<EXISTING_SITE_DOMAIN>/` 正常返回 `200`）。本任务严格遵守红线未改动该配置，建议用户后续自行补齐该 nginx 指令。
-6. **远端测试机 `s1_punch_node.json` 末尾快照差异**：场景 1 v2 中远端 `vps_stats_after` 为 `{}`（单次瞬态请求异常被 `try/except` 捕获），而权威最终计量已由编排器独立写入 `results/s1_vps_stats.json`（`total_bytes=11112, peak_1s_bps=8095.0, data_relay_bytes=0`）。
+6. **远端测试机 `s1_punch_node.json` 末尾快照差异**：场景 1 v2 中远端 `vps_stats_after` 为 `{}`（单次瞬态请求异常被 `try/except` 捕获），而权威最终计量已由编排器独立写入 `results/p2/s1_vps_stats.json`（`total_bytes=11112, peak_1s_bps=8095.0, data_relay_bytes=0`）。
 
 ---
 
 ## 6. 原始数据文件清单（`results/`）
 
-- `results/env_info.json`（环境探测、VPS 同步与 ZeroTier/VPS ping 基线）
-- `results/s1_v1_before_fix_win.json`、`results/s1_v1_before_fix_node.json`、`results/s1_v1_before_fix_vps_stats.json`（场景 1 修复前原始诊断）
-- `results/s1_punch_win.json`、`results/s1_punch_node.json`、`results/s1_vps_stats.json`（场景 1 修复后原始诊断与 VPS 审计）
-- `results/s2_baseline_client.json`、`results/s2_baseline_server.json`、`results/s2_vps_stats.json`（场景 2 Baseline 单五元组）
-- `results/s3_hysteria_client.json`、`results/s3_hysteria_server.json`、`results/s3_vps_stats.json`（场景 3 主测：10% 丢包 + 6 次主动跳变 + 强制黑洞）
-- `results/s3_burst_stress_client.json`、`results/s3_burst_stress_server.json`、`results/s3_burst_stress_vps_stats.json`（场景 3b 附加：14.86% 突发丢包）
-- `results/s4_stress_50m.json`、`results/s4_stress_50m.server.json`（场景 4：10% 丢包，51.36 Mbps）
-- `results/s4_stress_50m_loss15.json`、`results/s4_stress_50m_loss15.server.json`（场景 4b：15% 丢包，50.54 Mbps）
+- `results/p2/env_info.json`（环境探测、VPS 同步与 ZeroTier/VPS ping 基线）
+- `results/p2/s1_v1_before_fix_win.json`、`results/p2/s1_v1_before_fix_node.json`、`results/p2/s1_v1_before_fix_vps_stats.json`（场景 1 修复前原始诊断）
+- `results/p2/s1_punch_win.json`、`results/p2/s1_punch_node.json`、`results/p2/s1_vps_stats.json`（场景 1 修复后原始诊断与 VPS 审计）
+- `results/p2/s2_baseline_client.json`、`results/p2/s2_baseline_server.json`、`results/p2/s2_vps_stats.json`（场景 2 Baseline 单五元组）
+- `results/p2/s3_hysteria_client.json`、`results/p2/s3_hysteria_server.json`、`results/p2/s3_vps_stats.json`（场景 3 主测：10% 丢包 + 6 次主动跳变 + 强制黑洞）
+- `results/p2/s3_burst_stress_client.json`、`results/p2/s3_burst_stress_server.json`、`results/p2/s3_burst_stress_vps_stats.json`（场景 3b 附加：14.86% 突发丢包）
+- `results/p2/s4_stress_50m.json`、`results/p2/s4_stress_50m.server.json`（场景 4：10% 丢包，51.36 Mbps）
+- `results/p2/s4_stress_50m_loss15.json`、`results/p2/s4_stress_50m_loss15.server.json`（场景 4b：15% 丢包，50.54 Mbps）
