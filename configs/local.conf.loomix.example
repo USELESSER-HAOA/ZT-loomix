@@ -11,6 +11,9 @@
       "sWarm": 2,
       "perTupleCapMbps": 4.0,
       "rotateIntervalSec": 25,
+      "peerTimeoutSec": 10,
+      "stalePeerEvictSec": 120,
+      "capHelloBackoffMaxSec": 30,
 
       "_comment_bw": "Bidirectional adaptive bandwidth controller bounds (Mbps).",
       "initialRateMbps": 12.0,

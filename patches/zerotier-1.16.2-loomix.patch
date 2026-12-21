@@ -1,9 +1,9 @@
 diff --git a/ext/loomix/LoomixTransport.cpp b/ext/loomix/LoomixTransport.cpp
 new file mode 100644
-index 0000000..a649d99
+index 0000000..bb219f3
 --- /dev/null
 +++ b/ext/loomix/LoomixTransport.cpp
-@@ -0,0 +1,2662 @@
+@@ -0,0 +1,2746 @@
 +/*
 + * Loomix Native Multi-5-Tuple UDP Transport for ZeroTierOne 1.16.2
 + */
@@ -515,6 +515,8 @@ index 0000000..a649d99
 +	std::vector<uint16_t> poolPorts;
 +	bool loomixActive = false;
 +	double lastCapHelloSec = -100.0;
++	int capHelloAttempts = 0;
++	double activeSinceSec = 0.0;
 +	double lastHeardSec = 0.0;
 +	double lastStatsAckSentSec = 0.0;
 +	double lastProbeSentSec = 0.0;
@@ -1306,6 +1308,7 @@ index 0000000..a649d99
 +		if (ip.empty()) return;
 +
 +		std::shared_ptr<PeerState> peer;
++		bool wasInactive = false;
 +		{
 +			std::lock_guard<std::mutex> lk(peerMu);
 +			auto it = peers.find(ip);
@@ -1315,11 +1318,18 @@ index 0000000..a649d99
 +				peer->primaryAddr = from;
 +				peer->rxWinStartSec = tNow;
 +				peer->txWinStartSec = tNow;
++				peer->activeSinceSec = tNow;
 +				peers[ip] = peer;
 +			} else {
 +				peer = it->second;
++				wasInactive = !peer->loomixActive;
++				// Refresh primaryAddr if inactive or recovering from idle gap (handles NAT port rebind)
++				if (wasInactive || (peer->lastHeardSec > 0.0 && (tNow - peer->lastHeardSec) > 2.0)) {
++					peer->primaryAddr = from;
++				}
 +			}
 +			peer->lastHeardSec = tNow;
++			peer->capHelloAttempts = 0;
 +		}
 +
 +		// Update socket RX stats
@@ -1337,6 +1347,7 @@ index 0000000..a649d99
 +			auto pports = decodePortsPayload(payload.data(), payload.size());
 +			if (!pports.empty()) peer->poolPorts = pports;
 +			peer->loomixActive = true;
++			peer->activeSinceSec = tNow;
 +			auto myPorts = encodePortsPayload(getActivePorts());
 +			sendControlFrame(peer, LMXT_FLAG_CAP_ACK, myPorts);
 +			capAcksSent.fetch_add(1, std::memory_order_relaxed);
@@ -1347,17 +1358,20 @@ index 0000000..a649d99
 +			auto pports = decodePortsPayload(payload.data(), payload.size());
 +			if (!pports.empty()) peer->poolPorts = pports;
 +			peer->loomixActive = true;
++			peer->activeSinceSec = tNow;
 +			return;
 +		}
 +
 +		if (hdr.flags & LMXT_FLAG_PROBE) {
 +			peer->loomixActive = true;
++			peer->activeSinceSec = tNow;
 +			sendControlFrame(peer, LMXT_FLAG_PONG, {}, hdr.tsUs);
 +			return;
 +		}
 +
 +		if (hdr.flags & LMXT_FLAG_PONG) {
 +			peer->loomixActive = true;
++			peer->activeSinceSec = tNow;
 +			uint32_t diffUs = nowTruncUs() - hdr.tsUs;
 +			double rttMs = static_cast<double>(diffUs) * 1e-3;
 +			if (rttMs >= 0.0 && rttMs < 5000.0) {
@@ -1651,12 +1665,36 @@ index 0000000..a649d99
 +				lastPeriodicSec = tNow;
 +				drainRetiringSockets(tNow);
 +
-+				// Flush partial stripes & update peer offered rate
++				// Flush partial stripes, expire dead tunnels, evict stale peers, update offered rate
++				bool hasActiveLoomix = false;
 +				{
 +					std::vector<std::shared_ptr<PeerState>> peerList;
 +					{
 +						std::lock_guard<std::mutex> lk(peerMu);
-+						for (auto& kv : peers) peerList.push_back(kv.second);
++						for (auto it = peers.begin(); it != peers.end();) {
++							auto& p = it->second;
++							double idleRef = (p->lastHeardSec > 0.0) ? p->lastHeardSec : p->activeSinceSec;
++							// Auto-downgrade dead LMXT tunnels back to stock ZeroTier
++							if (p->loomixActive && c.peerTimeoutSec > 0 && idleRef > 0.0 && (tNow - idleRef) >= static_cast<double>(c.peerTimeoutSec)) {
++								p->loomixActive = false;
++								p->poolPorts.clear();
++								p->pendingStripe.clear();
++								p->pendingMaxShardLen = 0;
++								p->capHelloAttempts = 0;
++								p->lastCapHelloSec = -100.0;
++							}
++							if (p->loomixActive) {
++								hasActiveLoomix = true;
++							}
++							// Evict completely stale inactive peer entries to bound peer table size
++							double refEvict = (idleRef > 0.0) ? idleRef : std::max(p->lastCapHelloSec, p->txWinStartSec);
++							if (!p->loomixActive && c.stalePeerEvictSec > 0 && refEvict > 0.0 && (tNow - refEvict) >= static_cast<double>(c.stalePeerEvictSec)) {
++								it = peers.erase(it);
++								continue;
++							}
++							peerList.push_back(p);
++							++it;
++						}
 +					}
 +					for (auto& p : peerList) {
 +						if (!p->pendingStripe.empty()) {
@@ -1674,13 +1712,16 @@ index 0000000..a649d99
 +				}
 +
 +				// Correlated loss guard vs proactive Make-Before-Break rotation
++				// Skip blind rotation when idle (no active LMXT peers / no TX traffic) so NAT mappings stay stable.
 +				bool doRotate = forceRotate.exchange(false, std::memory_order_relaxed);
 +				size_t degradedCount = 0;
 +				size_t totalActive = 0;
++				bool hasRecentTx = false;
 +				{
 +					std::lock_guard<std::mutex> lk(poolMu);
 +					totalActive = activeSockets.size();
 +					for (auto* ps : activeSockets) {
++						if (ps->windowTx > 0) hasRecentTx = true;
 +						ps->degraded = (ps->windowTx >= 20 && static_cast<double>(ps->windowDrops) / static_cast<double>(ps->windowTx) > 0.25);
 +						if (ps->degraded) degradedCount++;
 +					}
@@ -1688,10 +1729,10 @@ index 0000000..a649d99
 +				double corrRatio = (totalActive > 0) ? (static_cast<double>(degradedCount) / static_cast<double>(totalActive)) : 0.0;
 +				bool corrGuardActive = (corrRatio >= 0.50);
 +
-+				if (!doRotate && !corrGuardActive) {
++				if (!doRotate && !corrGuardActive && hasActiveLoomix) {
 +					if (degradedCount > 0) {
 +						doRotate = true;
-+					} else if (c.rotateIntervalSec > 0 && (tNow - lastRotationSec) >= static_cast<double>(c.rotateIntervalSec)) {
++					} else if (hasRecentTx && c.rotateIntervalSec > 0 && (tNow - lastRotationSec) >= static_cast<double>(c.rotateIntervalSec)) {
 +						doRotate = true;
 +					}
 +				}
@@ -1961,6 +2002,9 @@ index 0000000..a649d99
 +			cfg.minRateMbps = h.value("minRateMbps", cfg.minRateMbps);
 +			cfg.maxRateMbps = h.value("maxRateMbps", cfg.maxRateMbps);
 +			cfg.rotateIntervalSec = h.value("rotateIntervalSec", cfg.rotateIntervalSec);
++			cfg.peerTimeoutSec = h.value("peerTimeoutSec", cfg.peerTimeoutSec);
++			cfg.stalePeerEvictSec = h.value("stalePeerEvictSec", cfg.stalePeerEvictSec);
++			cfg.capHelloBackoffMaxSec = h.value("capHelloBackoffMaxSec", cfg.capHelloBackoffMaxSec);
 +			cfg.inputFastMaxBytes = h.value("inputFastMaxBytes", cfg.inputFastMaxBytes);
 +			cfg.mtu = h.value("mtu", cfg.mtu);
 +			cfg.allowPlanetDataRelay = h.value("allowPlanetDataRelay", cfg.allowPlanetDataRelay);
@@ -2073,13 +2117,33 @@ index 0000000..a649d99
 +			_impl->peers[ip] = peer;
 +		} else {
 +			peer = it->second;
-+			if (!peer->loomixActive) {
++			// Auto-downgrade stale LMXT tunnel back to stock ZeroTier if peer stopped responding
++			double idleRef = (peer->lastHeardSec > 0.0) ? peer->lastHeardSec : peer->activeSinceSec;
++			if (peer->loomixActive && c.peerTimeoutSec > 0 && idleRef > 0.0 && (tNow - idleRef) >= static_cast<double>(c.peerTimeoutSec)) {
++				peer->loomixActive = false;
++				peer->poolPorts.clear();
++				peer->pendingStripe.clear();
++				peer->pendingMaxShardLen = 0;
++				peer->capHelloAttempts = 0;
++				peer->lastCapHelloSec = -100.0;
++			}
++			// Always track updated primaryAddr when NAT port changes
++			uint16_t newPort = addrPort(addr);
++			uint16_t oldPort = addrPort(&peer->primaryAddr);
++			if (newPort != 0 && newPort != oldPort) {
 +				peer->primaryAddr = *addr;
++				if (!peer->loomixActive) {
++					peer->capHelloAttempts = 0;
++					peer->lastCapHelloSec = -100.0;
++				}
 +			}
 +		}
 +		if (!peer->loomixActive) {
-+			if (tNow - peer->lastCapHelloSec >= 1.0) {
++			double maxBackoff = static_cast<double>(std::max(1, c.capHelloBackoffMaxSec));
++			double backoff = std::min(maxBackoff, static_cast<double>(1 << std::min(peer->capHelloAttempts, 5)));
++			if (tNow - peer->lastCapHelloSec >= backoff) {
 +				peer->lastCapHelloSec = tNow;
++				peer->capHelloAttempts = std::min(peer->capHelloAttempts + 1, 10);
 +				shouldSendCapHello = true;
 +			}
 +		}
@@ -2138,9 +2202,12 @@ index 0000000..a649d99
 +	std::lock_guard<std::mutex> lk(_impl->peerMu);
 +	auto peer = std::make_shared<PeerState>();
 +	peer->key = ip;
++	double tSeed = nowSec();
 +	peer->primaryAddr = addr;
 +	peer->poolPorts = poolPorts;
 +	peer->loomixActive = true;
++	peer->activeSinceSec = tSeed;
++	peer->lastHeardSec = tSeed;
 +	peer->lastHeardSec = nowSec();
 +	peer->rxWinStartSec = peer->lastHeardSec;
 +	peer->txWinStartSec = peer->lastHeardSec;
@@ -2157,6 +2224,9 @@ index 0000000..a649d99
 +	j["sWarm"] = c.sWarm;
 +	j["perTupleCapMbps"] = c.perTupleCapMbps;
 +	j["rotateIntervalSec"] = c.rotateIntervalSec;
++	j["peerTimeoutSec"] = c.peerTimeoutSec;
++	j["stalePeerEvictSec"] = c.stalePeerEvictSec;
++	j["capHelloBackoffMaxSec"] = c.capHelloBackoffMaxSec;
 +	j["allowPlanetDataRelay"] = c.allowPlanetDataRelay;
 +	j["inputFastMaxBytes"] = c.inputFastMaxBytes;
 +	j["ssse3"] = (hn_has_ssse3() != 0);
@@ -2289,7 +2359,7 @@ index 0000000..a649d99
 +	out["bw_phase"] = hn_bw_phase_name(dec.phase);
 +	ok = ok && bwOk;
 +
-+	// 4. CAP_HELLO -> CAP_ACK negotiation over real loopback UDP sockets
++	// 4. CAP_HELLO -> CAP_ACK negotiation + stale-tunnel auto-fallback over real loopback UDP sockets
 +	LoomixTransport a, b;
 +	LoomixConfig cfg;
 +	cfg.enabled = true;
@@ -2298,6 +2368,8 @@ index 0000000..a649d99
 +	cfg.sWarm = 1;
 +	cfg.signalingEnabled = false;
 +	cfg.rotateIntervalSec = 60;
++	cfg.peerTimeoutSec = 1;
++	cfg.capHelloBackoffMaxSec = 30;
 +	a.configure(cfg);
 +	b.configure(cfg);
 +	a.start();
@@ -2306,6 +2378,8 @@ index 0000000..a649d99
 +
 +	auto bPorts = b.activePorts();
 +	bool capOk = false;
++	bool fallbackOk = false;
++	bool idleNoRotateOk = false;
 +	if (!bPorts.empty()) {
 +		struct sockaddr_storage bAddr = makeV4Addr("127.0.0.1", bPorts.front());
 +		const char* probeData = "VL1_HELLO_COMPAT";
@@ -2318,11 +2392,21 @@ index 0000000..a649d99
 +		std::vector<InboundPacket> inb;
 +		b.drainInbound(inb);
 +		capOk = (!firstConsumed) && secondConsumed && (!inb.empty());
++
++		// After stopping b and waiting > peerTimeoutSec, a must auto-downgrade back to stock ZeroTier (return false)
++		b.stop();
++		std::this_thread::sleep_for(std::chrono::milliseconds(1150));
++		bool afterTimeoutConsumed = a.trySend(&bAddr, probeData, 16);
++		fallbackOk = (!afterTimeoutConsumed);
++		auto stA = a.statusJson();
++		idleNoRotateOk = (stA.value("rotations", 99) == 0);
 +	}
 +	a.stop();
 +	b.stop();
 +	out["cap_negotiation_ok"] = capOk;
-+	ok = ok && capOk;
++	out["stale_tunnel_fallback_ok"] = fallbackOk;
++	out["idle_no_rotate_ok"] = idleNoRotateOk;
++	ok = ok && capOk && fallbackOk && idleNoRotateOk;
 +
 +	out["ok"] = ok;
 +	std::cout << out.dump(2) << std::endl;
@@ -2668,10 +2752,10 @@ index 0000000..a649d99
 +} // namespace ZeroTier
 diff --git a/ext/loomix/LoomixTransport.hpp b/ext/loomix/LoomixTransport.hpp
 new file mode 100644
-index 0000000..733780c
+index 0000000..8c7139a
 --- /dev/null
 +++ b/ext/loomix/LoomixTransport.hpp
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,200 @@
 +/*
 + * Loomix Native Multi-5-Tuple UDP Transport for ZeroTierOne 1.16.2
 + *
@@ -2763,6 +2847,9 @@ index 0000000..733780c
 +	double minRateMbps = 2.0;
 +	double maxRateMbps = 1000.0;
 +	int rotateIntervalSec = 25;
++	int peerTimeoutSec = 10;        // auto-fallback to stock ZeroTier if no LMXT packet heard
++	int stalePeerEvictSec = 120;    // evict idle non-active peers from peer table
++	int capHelloBackoffMaxSec = 30; // exponential backoff cap for unanswered CAP_HELLO
 +	int inputFastMaxBytes = 256;
 +	int mtu = 1280;                 // 0 disables clamping
 +	bool allowPlanetDataRelay = true; // true preserves SSH/fallback before P2P punch completes; set false in local.conf for strict zero-relay
@@ -4473,14 +4560,14 @@ index d5d0860..e5711a1 100644
  		if (_allowTcpFallbackRelay) {
  			if (addr->ss_family == AF_INET) {
 diff --git a/version.h b/version.h
-index 9597879..db023b5 100644
+index 9597879..887694e 100644
 --- a/version.h
 +++ b/version.h
 @@ -43,6 +43,8 @@
  #define _ZT_STR_HELPER(x)		 #x
  #define _ZT_STR(x)				 _ZT_STR_HELPER(x)
  #define ZEROTIER_ONE_VERSION_STR _ZT_STR(ZEROTIER_ONE_VERSION_MAJOR) "." _ZT_STR(ZEROTIER_ONE_VERSION_MINOR) "." _ZT_STR(ZEROTIER_ONE_VERSION_REVISION)
-+#define ZEROTIER_LOOMIX_VERSION "loomix-1.0"
++#define ZEROTIER_LOOMIX_VERSION "loomix-1.1"
 +#define ZEROTIER_ONE_VERSION_DISPLAY ZEROTIER_ONE_VERSION_STR "+loomix"
  #define ZEROTIER_ONE_NAME		 "zerotier-one"
  
